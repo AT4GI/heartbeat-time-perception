@@ -13,7 +13,7 @@ analyze.py
     trials.csv           分析に使った試行データ
     fig_condition_duration.png   条件×時間長の相対誤差
 
-途中で検定しない方針（最終N=20を2026-10-06に固定）のため、完了者がTARGET_N名未満のときは
+途中で検定しない方針（最終N=20を2026-10-06に固定、2026-12-01に17名で打ち切り）のため、完了者がTARGET_N名未満のときは
 --blind でしか実行できない。--blind では各参加者の4条件のラベルをランダムに入れ替える
 （試行データと心拍らしさ評定に同じ入れ替えを適用）ので、本当の条件差は分からない。
 
@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_DIR = ROOT / "heart_time_experiment" / "data"
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
-TARGET_N = 20  # 最終サンプルサイズ（完了者数）。2026-10-06に固定
+TARGET_N = 17  # 最終サンプルサイズ（完了者数）。2026-10-06に20名で固定したが、提出期限（2026-12-15）のため指導教員の了承を得て2026-12-01に17名で打ち切り
 CONDITIONS = ["true_heartbeat", "fast_false", "slow_false", "no_vibration"]
 HEARTBEAT_CONDITIONS = ["true_heartbeat", "fast_false", "slow_false"]
 DURATIONS = [4.0, 8.0, 12.0]
