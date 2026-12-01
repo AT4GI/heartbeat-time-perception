@@ -100,3 +100,7 @@ python analysis/analyze.py           # 本番（完了者が最終N=20名に達�
   & "C:\Program Files\PsychoPy\python.exe" heart_time_experiment\saq.py
   ```
 - デブリーフィングで「数を数えたか」を確認する。数えていた参加者は主要分析では除外せず、感度分析でのみ除外する
+
+## 卒論作品
+
+偽心拍のテンポを体験者が操作し、時計の進み方の変化を見る作品は `artwork/` にある。考え方・根拠・起動方法は [artwork/README.md](artwork/README.md)。
