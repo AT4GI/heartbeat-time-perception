@@ -107,45 +107,28 @@ def fig3_1_system():
 
 
 def fig3_2_trial():
-    """1試行の流れ（横軸は時間に比例。目標時間4秒の例）"""
-    fig, ax = plt.subplots(figsize=(7.4, 3.0))
-    ax.set_xlim(-2.4, 12.4); ax.set_ylim(-0.95, 3.35); ax.axis("off")
-    H = 0.62
-    # 1段目：画面に表示されるもの
-    y1 = 2.05
-    screen = [(0.0, 2.0, "固視点 ＋", "#ffffff"), (2.0, 6.0, "白い丸 ●", "#f3f7fd"),
-              (6.0, 6.5, "", "#ffffff"), (6.5, 11.5, "再生の教示（離すまで表示）", "#fffbe6")]
-    for x0, x1, t, fc in screen:
-        ax.add_patch(Rectangle((x0, y1), x1 - x0, H, fc=fc, ec=INK2, lw=1))
-        if t:
-            ax.text((x0 + x1) / 2, y1 + H / 2, t, ha="center", va="center", fontsize=8.5, color=INK)
-    ax.annotate("固視点 ＋（0.5秒）", xy=(6.25, y1 + H), xytext=(6.25, y1 + H + 0.42), ha="center", fontsize=7.5,
-                color=INK2, arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
-    # 2段目：参加者の操作（スペースキー）
-    y2 = 1.05
-    ax.add_patch(Rectangle((6.5, y2), 1.0, H, fc="#ffffff", ec=INK2, lw=1, hatch="///", alpha=0.6))
-    ax.text(6.4, y2 + H / 2, "押すまでは\n各自のタイミング", ha="right", va="center", fontsize=7.5, color=INK2)
-    ax.add_patch(Rectangle((7.5, y2), 4.0, H, fc="#fde3d6", ec="#f47230", lw=1.2))
-    ax.text(9.5, y2 + H / 2, "スペースキーを押し続ける", ha="center", va="center", fontsize=8.5, color=INK)
-    # 長さの対応（提示時間と再生時間）
-    for x0, x1, yy, t in [(2.0, 6.0, y1 + H + 0.12, "提示時間（目標時間）"), (7.5, 11.5, y2 - 0.3, "再生時間（押してから離すまで）")]:
-        ax.annotate("", xy=(x0, yy), xytext=(x1, yy), arrowprops=dict(arrowstyle="<->", color=INK, lw=1))
-        below = yy < y2
-        ax.text((x0 + x1) / 2, yy - 0.12 if below else yy + 0.05, t, ha="center", va="top" if below else "bottom",
-                fontsize=8, color=INK)
-    # 3段目：振動
-    y3 = -0.05
-    ax.add_patch(Rectangle((0.0, y3), 12.0, 0.32, fc="#fde3d6", ec="none"))
-    ax.text(6.0, y3 + 0.16, "偽心拍の振動（振動条件では、ブロックの終わりまで途切れずに続く）", ha="center", va="center",
-            fontsize=7.5, color=INK)
-    # 段の名前と時間軸
-    for y, t in [(y1 + H / 2, "画面"), (y2 + H / 2, "参加者の操作"), (y3 + 0.16, "振動")]:
-        ax.text(-0.25, y, t, ha="right", va="center", fontsize=8.5, color=INK)
-    ax.plot([0, 12], [-0.32, -0.32], color=INK2, lw=0.8)
-    for t in range(0, 13, 2):
-        ax.plot([t, t], [-0.32, -0.4], color=INK2, lw=0.8)
-        ax.text(t, -0.47, f"{t}", ha="center", va="top", fontsize=7.5, color=INK2)
-    ax.text(12.25, -0.47, "秒", ha="left", va="top", fontsize=7.5, color=INK2)
+    """1試行の流れ（箱の大きさはそろえ、時間は各箱の下に書く）"""
+    fig, ax = plt.subplots(figsize=(7.4, 2.7))
+    ax.set_xlim(0, 10.5); ax.set_ylim(-0.35, 3.1); ax.axis("off")
+    w, gap, y, h = 1.7, 0.45, 1.25, 1.3
+    steps = [("固視点\n＋", "2秒", "#ffffff", INK2),
+             ("白い丸\n●", "目標時間\n（4・8・12秒）", "#f3f7fd", "#257de0"),
+             ("固視点\n＋", "0.5秒", "#ffffff", INK2),
+             ("再生の教示\nを表示", "押すタイミングは\n各自で決める", "#fffbe6", INK2),
+             ("スペースキーを\n押し続け、\n同じ長さで離す", "押してから離すまで\n＝再生時間", "#fde3d6", "#f47230")]
+    x = 0.15
+    xs = []
+    for text, dur, fc, ec in steps:
+        box(ax, x, y, w, h, text, fc=fc, ec=ec, fs=8.5)
+        ax.text(x + w / 2, y - 0.12, dur, ha="center", va="top", fontsize=8, color=INK2)
+        xs.append(x)
+        x += w + gap
+    for x0 in xs[:-1]:
+        arrow(ax, x0 + w, y + h / 2, x0 + w + gap, y + h / 2)
+    ax.text(xs[3], y + h + 0.18, "教示はキーを離すまで表示される", ha="left", va="bottom", fontsize=7.5, color=INK2)
+    ax.add_patch(Rectangle((0.15, -0.3), xs[-1] + w - 0.15, 0.3, fc="#fde3d6", ec="none"))
+    ax.text((xs[-1] + w + 0.15) / 2, -0.15, "偽心拍の振動（振動条件では、ブロックの終わりまで途切れずに続く）",
+            ha="center", va="center", fontsize=7.5, color=INK)
     fig.savefig(OUT / "fig3_2_trial.png"); plt.close(fig)
 
 
