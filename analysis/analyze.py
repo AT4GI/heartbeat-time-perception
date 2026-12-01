@@ -483,7 +483,7 @@ def main():
     trials = trials[trials["reproduced"] >= MIN_REPRODUCED_SEC]
     trials = trials.merge(completed[["pid", "protocol", "ble", "initial_cohort", "counted"]], on="pid")
     # 再生/提示が EXTREME_RATIO の範囲外の試行（課題に取り組めていない試行）も除外する（2026-11-11決定、20名の本番実行前）。
-    # 除外しない場合は感度分析④で報告する
+    # 除外しない場合は感度分析③で報告する
     ratio = trials["reproduced"] / trials["target"]
     is_extreme = (ratio < EXTREME_RATIO[0]) | (ratio > EXTREME_RATIO[1])
     extreme = trials[is_extreme]
@@ -502,7 +502,6 @@ def main():
     if len(participants) > len(completed):
         report += [f"未完了のため除外：{', '.join(participants.loc[~participants['completed'], 'pid'])}", ""]
     report += [f"- 版：短時間版 {(pt['protocol'] == 'short').sum()}名 / 精度重視版 {(pt['protocol'] == 'precision').sum()}名",
-               f"- BLE修正後の実施：{(pt['ble'] == 'post').sum()}名",
                f"- 秒数を数えたと回答：{int(pt['counted'].fillna(False).sum())}名",
                f"- 楽器経験あり：{int(pt['music_any'].fillna(False).sum())}名（うち打楽器経験あり {int(pt['percussion_any'].fillna(False).sum())}名）",
                f"- SAQ：実験時 {(pt['saq_source'] == 'session').sum()}名 / 事後 {(pt['saq_source'] == 'posthoc').sum()}名 / 未回答 {(pt['saq_source'] == 'missing').sum()}名",
@@ -572,10 +571,9 @@ def main():
     # --- 4.6 感度分析 ---
     report += ["## 4.6 感度分析（主要分析の対比が以下の条件で変わるか）", ""]
     subsets = {
-        "① BLE修正後の参加者のみ": trials[trials["ble"] == "post"],
-        "② 短時間版のみ（精度重視版を除外）": trials[trials["protocol"] == "short"],
-        "③ 秒数を数えた参加者を除外": trials[trials["counted"] != True],
-        "④ 極端な試行を除外しない": trials_with_extreme,
+        "① 短時間版のみ（精度重視版を除外）": trials[trials["protocol"] == "short"],
+        "② 秒数を数えた参加者を除外": trials[trials["counted"] != True],
+        "③ 極端な試行を除外しない": trials_with_extreme,
     }
     for label, df in subsets.items():
         n = df["pid"].nunique()
@@ -583,10 +581,11 @@ def main():
             report += [f"### {label}", "", f"実行しない（該当 {n}名）", ""]
             continue
         report += [f"### {label}（{n}名）", "", fmt_table(paired_contrasts(df)), ""]
-    # ⑤ 線形混合効果モデル（全試行）。2026-11-17に4.4・4.5節の補助分析から感度分析へ移した
+    # ④ 線形混合効果モデル（全試行）。2026-11-17に4.4・4.5節の補助分析から感度分析へ移した
+    # （2026-12-01、接続の修正は課題中の処理を変えていないため「BLE修正後のみ」の感度分析を削除し、番号を繰り上げた）
     main_fit = fit_lmm(trials)
     om = omnibus_condition(main_fit)
-    report += ["### ⑤ 線形混合効果モデル（全試行）", "",
+    report += ["### ④ 線形混合効果モデル（全試行）", "",
                "`rel_error ~ 条件（基準：true_heartbeat）× 提示時間（効果コーディング）+ (1 | 参加者)`、REML推定。"
                "ランダム切片のみで条件の効果の個人差を含まないため、pは主要分析より小さめに出うる。", "",
                f"- 条件の主効果（Wald検定）：χ²({om['df']}) = {om['chi2']:.2f}, p = {om['p']:.3f}", "",
