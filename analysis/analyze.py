@@ -483,11 +483,10 @@ def main():
     trials = trials[trials["reproduced"] >= MIN_REPRODUCED_SEC]
     trials = trials.merge(completed[["pid", "protocol", "ble", "initial_cohort", "counted"]], on="pid")
     # 再生/提示が EXTREME_RATIO の範囲外の試行（課題に取り組めていない試行）も除外する（2026-11-11決定、20名の本番実行前）。
-    # 除外しない場合は感度分析③で報告する
+    # （2026-12-01、除外しない場合の感度分析は本人判断で削除）
     ratio = trials["reproduced"] / trials["target"]
     is_extreme = (ratio < EXTREME_RATIO[0]) | (ratio > EXTREME_RATIO[1])
     extreme = trials[is_extreme]
-    trials_with_extreme = trials
     trials = trials[~is_extreme]
 
     OUTPUT_DIR.mkdir(exist_ok=True)
@@ -573,7 +572,6 @@ def main():
     subsets = {
         "① 短時間版のみ（精度重視版を除外）": trials[trials["protocol"] == "short"],
         "② 秒数を数えた参加者を除外": trials[trials["counted"] != True],
-        "③ 極端な試行を除外しない": trials_with_extreme,
     }
     for label, df in subsets.items():
         n = df["pid"].nunique()
@@ -581,11 +579,11 @@ def main():
             report += [f"### {label}", "", f"実行しない（該当 {n}名）", ""]
             continue
         report += [f"### {label}（{n}名）", "", fmt_table(paired_contrasts(df)), ""]
-    # ④ 線形混合効果モデル（全試行）。2026-11-17に4.4・4.5節の補助分析から感度分析へ移した
+    # ③ 線形混合効果モデル（全試行）。2026-11-17に4.4・4.5節の補助分析から感度分析へ移した
     # （2026-12-01、接続の修正は課題中の処理を変えていないため「BLE修正後のみ」の感度分析を削除し、番号を繰り上げた）
     main_fit = fit_lmm(trials)
     om = omnibus_condition(main_fit)
-    report += ["### ④ 線形混合効果モデル（全試行）", "",
+    report += ["### ③ 線形混合効果モデル（全試行）", "",
                "`rel_error ~ 条件（基準：true_heartbeat）× 提示時間（効果コーディング）+ (1 | 参加者)`、REML推定。"
                "ランダム切片のみで条件の効果の個人差を含まないため、pは主要分析より小さめに出うる。", "",
                f"- 条件の主効果（Wald検定）：χ²({om['df']}) = {om['chi2']:.2f}, p = {om['p']:.3f}", "",
