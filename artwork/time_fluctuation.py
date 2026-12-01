@@ -44,6 +44,7 @@ import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 
+from PIL import Image, ImageDraw, ImageTk
 from pythonosc import udp_client
 
 SC_IP, SC_PORT = "127.0.0.1", 57055
@@ -54,6 +55,9 @@ LOG_DIR = Path(__file__).resolve().parent / "logs"
 MAX_OFFSET = 0.10          # テンポの操作範囲 ±10%（実験の速い・遅い偽心拍と同じ）
 VALID_BPM = (40, 180)      # この範囲外の値（装着不良の0など）は無視して直前の値を使う
 TICK_MS = 16
+SPRING = 5.0               # 丸いカーソル（ずれ）がマウスを追うときのばね定数。大きいほどきびきび、小さいほどゆったり
+EASE_SEC = 0.6             # 動き出し・止まり際に、最高速度まで加速（減速）するのにかける時間（秒）
+CURSOR_X_LAG = 0.05        # 丸いカーソルの横の動きのなめらかさ（秒）
 
 BASE = (18, 20, 23)        # ずれ 0 のときの背景
 GREEN = (24, 128, 64)      # +10%（速い）のときの背景
@@ -131,6 +135,7 @@ class Session:
         self.ramp = ramp_per_sec / 100.0
         self.target = 0.0          # カーソルの位置で決まる目標のずれ（−0.10〜+0.10）
         self.offset = 0.0          # 丸いカーソル・画面の色・振動に使うずれ（目標へ少しずつ近づく）
+        self.vel = 0.0             # ずれの変化の速さ（/秒）
         self.reset()
 
     def reset(self):
@@ -145,8 +150,15 @@ class Session:
 
     def step(self, dt):
         # 止まっている間も、丸いカーソルと画面の色はカーソルを追う（振動と時計はスタート後だけ）
-        step = self.ramp * dt
-        self.offset += max(-step, min(step, self.target - self.offset))
+        # ばねのように、ゆっくり動き出してゆっくり止まる。速さは ramp（%/秒）を超えない
+        d = min(dt, 0.05)
+        acc = SPRING ** 2 * (self.target - self.offset) - 2 * SPRING * self.vel
+        acc_max = self.ramp / EASE_SEC                      # 最高速度まで EASE_SEC 秒かけて加速・減速する
+        acc = max(-acc_max, min(acc_max, acc))
+        # 目標の手前で止まりきれる速さまでに抑える（行き過ぎない）
+        v_lim = min(self.ramp, math.sqrt(2 * acc_max * abs(self.target - self.offset)))
+        self.vel = max(-v_lim, min(v_lim, self.vel + acc * d))
+        self.offset = max(-MAX_OFFSET, min(MAX_OFFSET, self.offset + self.vel * d))
         if self.running:
             self.real += dt
             self.felt += dt * self.clock_rate()
@@ -174,6 +186,9 @@ class App:
         self.last_sent = None
         self.last_logged = -1.0
         self.mouse_x = None
+        self.cur_x = None
+        self.items = None          # 画面の部品（一度作って、位置と文字だけ更新する）
+        self.size = None
 
         root.title("時間知覚の揺らぎ")
         root.geometry("1280x760")
@@ -265,24 +280,44 @@ class App:
                                           f"{vib_bpm:.2f}", self.s.gain])
             if self.s.real >= self.limit:
                 self.stop()
-        self.draw()
+        self.draw(dt)
         self.root.after(TICK_MS, self.tick)
 
-    def draw(self):
+    def setup_items(self, w, h):
+        """画面の部品を作る（大きさが変わったときだけ作り直す）。丸は縁をなめらかにした画像で描く。"""
+        c = self.c
+        c.delete("all")
+        r = max(8, int(h * 0.018))
+        big = 4 * (2 * r + 2)                     # 4倍の大きさで描いて縮小し、縁をなめらかにする
+        img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        ImageDraw.Draw(img).ellipse((4, 4, big - 4, big - 4), fill=(245, 245, 245, 255))
+        self.dot = ImageTk.PhotoImage(img.resize((2 * r + 2, 2 * r + 2), Image.LANCZOS))
+        self.items = {
+            "felt": c.create_text(w / 2, h * 0.46, text="", fill=INK, font=(FONT_NUM, -int(h * 0.22))),
+            "real": c.create_text(w / 2, h * 0.66, text="", fill=INK, font=(FONT_NUM, -int(h * 0.06))),
+            "dot": c.create_image(-100, -100, image=self.dot, state="hidden"),
+        }
+        self.size = (w, h)
+
+    def draw(self, dt):
         c, s = self.c, self.s
         w, h = c.winfo_width(), c.winfo_height()
         if w < 10:
             return
-        c.delete("all")
+        if self.size != (w, h):
+            self.setup_items(w, h)
         c.configure(bg=background(s.offset))
         # 大きい数字：あなたの時計　小さい数字：実際の時間
-        c.create_text(w / 2, h * 0.46, text=f"{s.felt:.3f}", fill=INK, font=(FONT_NUM, -int(h * 0.22)))
-        c.create_text(w / 2, h * 0.66, text=f"{s.real:.3f}", fill=INK, font=(FONT_NUM, -int(h * 0.06)))
-        # 丸いカーソル：横はマウスにそのまま、縦は今のずれの位置（マウスを少し遅れて追う）
+        c.itemconfigure(self.items["felt"], text=f"{s.felt:.3f}")
+        c.itemconfigure(self.items["real"], text=f"{s.real:.3f}")
+        # 丸いカーソル：横はマウスを少しだけ遅れて、縦は今のずれの位置（ばねの動き）で追う
         if self.mouse_x is not None:
+            if self.cur_x is None:
+                self.cur_x = self.mouse_x
+            self.cur_x += (self.mouse_x - self.cur_x) * (1 - math.exp(-dt / CURSOR_X_LAG))
             y = h * 0.1 + h * 0.8 * (1 - s.offset / MAX_OFFSET) / 2
-            r = max(8, h * 0.018)
-            c.create_oval(self.mouse_x - r, y - r, self.mouse_x + r, y + r, fill=INK, outline="")
+            c.coords(self.items["dot"], self.cur_x, y)
+            c.itemconfigure(self.items["dot"], state="normal")
 
 
 def enable_dpi_awareness():
