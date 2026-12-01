@@ -64,6 +64,36 @@ def arrow(ax, x1, y1, x2, y2, text=None, dy=0.12):
         ax.text((x1 + x2) / 2, (y1 + y2) / 2 + dy, text, ha="center", va="bottom", fontsize=8, color=INK2)
 
 
+# ---------------------------------------------------------------- 第2章
+def fig2_1_pacemaker():
+    """ペースメーカー・蓄積器モデルと、ペースメーカーが速まったときの予測"""
+    fig, ax = plt.subplots(figsize=(7.4, 4.6))
+    ax.set_xlim(0, 11.3); ax.set_ylim(0, 7.4); ax.axis("off")
+    # 上段：仕組み
+    ax.text(0.05, 7.15, "（a）仕組み", fontsize=9.5, color=INK, fontweight="bold")
+    box(ax, 0.2, 5.3, 2.1, 1.3, "ペースメーカー\n一定の間隔で\nパルスを出す", fs=8.5)
+    box(ax, 3.1, 5.3, 2.1, 1.3, "スイッチ\n判断する時間の\n間だけ通す", fs=8.5, fc="#ffffff", ec=INK2)
+    box(ax, 6.0, 5.3, 2.1, 1.3, "蓄積器\n通ったパルスを\n数える", fs=8.5)
+    box(ax, 8.9, 5.3, 2.1, 1.3, "判断\nパルスが多いほど\n長いと判断", fs=8, fc="#ffffff", ec=INK2)
+    arrow(ax, 2.3, 5.95, 3.1, 5.95)
+    arrow(ax, 5.2, 5.95, 6.0, 5.95)
+    arrow(ax, 8.1, 5.95, 8.9, 5.95)
+    # 下段：ペースメーカーの速さによる違い
+    ax.text(0.05, 4.55, "（b）覚醒が高まり、ペースメーカーが速まったとき", fontsize=9.5, color=INK, fontweight="bold")
+    x0, x1 = 3.0, 8.2
+    for y, n, label, col in [(3.3, 8, "通常", "#257de0"), (1.6, 12, "ペースメーカーが速い", "#f47230")]:
+        ax.text(2.8, y, label, ha="right", va="center", fontsize=9, color=INK)
+        ax.plot([x0, x1], [y, y], color=INK2, lw=1)
+        xs = np.linspace(x0 + 0.2, x1 - 0.2, n)
+        ax.vlines(xs, y - 0.28, y + 0.28, color=col, lw=2.2)
+        ax.text(8.5, y, f"パルス {n}個", va="center", fontsize=9, color=INK)
+    ax.text(10.1, 3.3, "→ 4秒と感じる", va="center", fontsize=9, color=INK)
+    ax.text(10.1, 1.6, "→ 4秒より\n　長く感じる", va="center", fontsize=9, color=INK)
+    ax.annotate("", xy=(x0, 0.75), xytext=(x1, 0.75), arrowprops=dict(arrowstyle="<->", color=INK2, lw=1))
+    ax.text((x0 + x1) / 2, 0.45, "実際の時間はどちらも同じ（例：4秒）", ha="center", va="top", fontsize=8.5, color=INK2)
+    fig.savefig(OUT / "fig2_1_pacemaker.png"); plt.close(fig)
+
+
 # ---------------------------------------------------------------- 第3章
 def fig3_1_system():
     """実験システムの構成"""
@@ -206,6 +236,7 @@ def fig4_1_ratings(ratings):
 
 
 def main():
+    fig2_1_pacemaker()
     fig3_1_system(); fig3_2_trial(); fig3_3_procedure()
     trials = pd.read_csv(analyze.OUTPUT_DIR / "trials.csv")
     participants, _, ratings = analyze.build_dataset(analyze.DEFAULT_DATA_DIR, False, 0)
