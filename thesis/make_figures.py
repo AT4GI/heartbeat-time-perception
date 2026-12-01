@@ -112,7 +112,7 @@ def fig3_2_trial():
     ax.set_xlim(0, 10.5); ax.set_ylim(-0.35, 3.1); ax.axis("off")
     w, gap, y, h = 1.7, 0.45, 1.25, 1.3
     steps = [("固視点\n＋", "2秒", "#ffffff", INK2),
-             ("白い丸\n●", "目標時間\n（4・8・12秒）", "#f3f7fd", "#257de0"),
+             ("白い丸\n●", "提示時間\n（4・8・12秒）", "#f3f7fd", "#257de0"),
              ("固視点\n＋", "0.5秒", "#ffffff", INK2),
              ("再生の教示\nを表示", "押すタイミングは\n各自で決める", "#fffbe6", INK2),
              ("スペースキーを\n押し続け、\n同じ長さで離す", "押してから離すまで\n＝再生時間", "#fde3d6", "#f47230")]
@@ -127,7 +127,7 @@ def fig3_2_trial():
         arrow(ax, x0 + w, y + h / 2, x0 + w + gap, y + h / 2)
     ax.text(xs[3], y + h + 0.18, "教示はキーを離すまで表示される", ha="left", va="bottom", fontsize=7.5, color=INK2)
     ax.add_patch(Rectangle((0.15, -0.3), xs[-1] + w - 0.15, 0.3, fc="#fde3d6", ec="none"))
-    ax.text((xs[-1] + w + 0.15) / 2, -0.15, "偽心拍の振動（振動条件では、ブロックの終わりまで途切れずに続く）",
+    ax.text((xs[-1] + w + 0.15) / 2, -0.15, "偽心拍の振動（振動のある条件では、ブロックの終わりまで途切れずに続く）",
             ha="center", va="center", fontsize=7.5, color=INK)
     fig.savefig(OUT / "fig3_2_trial.png"); plt.close(fig)
 
@@ -149,11 +149,11 @@ def fig3_3_procedure():
         xs.append(x); x += w + gap
     for x1 in xs[:-1]:
         arrow(ax, x1 + w, 2.5, x1 + w + gap, 2.5)
-    box(ax, 1.2, 0.15, 8.1, 1.0, "1ブロック＝1条件：慣れフェーズ（60秒、その条件の振動を提示）\n→ 本試行6試行（4・8・12秒 × 各2試行、順序はランダム）",
+    box(ax, 1.2, 0.15, 8.1, 1.0, "1ブロック＝1つの振動条件：慣れフェーズ（60秒、その条件の振動を提示）\n→ 本試行6試行（4・8・12秒 × 各2試行、順序はランダム）",
         fc="#ffffff", ec="#257de0", fs=8.5)
     ax.plot([xs[3], 1.2], [1.9, 1.15], color="#257de0", lw=0.8, ls=":")
     ax.plot([xs[3] + w, 9.3], [1.9, 1.15], color="#257de0", lw=0.8, ls=":")
-    ax.text(5.25, 3.3, "4ブロックの条件の順序は、8通りの順序表から割り当てた", ha="center", fontsize=8, color=INK2)
+    ax.text(5.25, 3.3, "4ブロックの振動条件の順序は、8通りの順序表から割り当てた", ha="center", fontsize=8, color=INK2)
     fig.savefig(OUT / "fig3_3_procedure.png"); plt.close(fig)
 
 
