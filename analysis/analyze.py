@@ -639,9 +639,9 @@ def main():
                "「3つの平均」は4.4節の対比の平均差と同じ。記述的に示し、検定は行わない。", "",
                fmt_pairwise_by_duration(trials), ""]
     report += trial_order_exploration(trials)
-    report += ["## 4.9 探索的分析：音楽経験・打楽器経験", "",
+    report += ["## 4.9 探索的分析：打楽器経験", "",
                "人数が少ないため、グループごとの対比の推定値と95%信頼区間を記述的に示す（有意差は主張しない）。", ""]
-    report += group_exploration(trials, completed, "music_any", "楽器経験の有無")
+    # 楽器経験の有無は2026-12-01に削除（17名中12名が経験ありで偏るため。本人判断）
     report += group_exploration(trials, completed, "percussion_any", "打楽器経験の有無（ドラム・パーカッション、期間を問わない）")
 
     participants.drop(columns=["key"]).to_csv(OUTPUT_DIR / "participants.csv", index=False, encoding="utf-8-sig")
