@@ -66,20 +66,9 @@ def arrow(ax, x1, y1, x2, y2, text=None, dy=0.12):
 
 # ---------------------------------------------------------------- 第2章
 def fig2_1_pacemaker():
-    """ペースメーカー・蓄積器モデルと、ペースメーカーが速まったときの予測"""
-    fig, ax = plt.subplots(figsize=(7.4, 4.6))
-    ax.set_xlim(0, 11.3); ax.set_ylim(0, 7.4); ax.axis("off")
-    # 上段：仕組み
-    ax.text(0.05, 7.15, "（a）仕組み", fontsize=9.5, color=INK, fontweight="bold")
-    box(ax, 0.2, 5.3, 2.1, 1.3, "ペースメーカー\n一定の間隔で\nパルスを出す", fs=8.5)
-    box(ax, 3.1, 5.3, 2.1, 1.3, "スイッチ\n判断する時間の\n間だけ通す", fs=8.5, fc="#ffffff", ec=INK2)
-    box(ax, 6.0, 5.3, 2.1, 1.3, "蓄積器\n通ったパルスを\n数える", fs=8.5)
-    box(ax, 8.9, 5.3, 2.1, 1.3, "判断\nパルスが多いほど\n長いと判断", fs=8, fc="#ffffff", ec=INK2)
-    arrow(ax, 2.3, 5.95, 3.1, 5.95)
-    arrow(ax, 5.2, 5.95, 6.0, 5.95)
-    arrow(ax, 8.1, 5.95, 8.9, 5.95)
-    # 下段：ペースメーカーの速さによる違い
-    ax.text(0.05, 4.55, "（b）覚醒が高まり、ペースメーカーが速まったとき", fontsize=9.5, color=INK, fontweight="bold")
+    """ペースメーカーが速まったとき、同じ時間でパルスが多くたまることを示す図"""
+    fig, ax = plt.subplots(figsize=(7.4, 2.9))
+    ax.set_xlim(0, 11.3); ax.set_ylim(0, 4.0); ax.axis("off")
     x0, x1 = 3.0, 8.2
     for y, n, label, col in [(3.3, 8, "通常", "#257de0"), (1.6, 12, "ペースメーカーが速い", "#f47230")]:
         ax.text(2.8, y, label, ha="right", va="center", fontsize=9, color=INK)
