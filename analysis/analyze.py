@@ -370,6 +370,41 @@ def group_exploration(trials, completed, col, label):
     return lines
 
 
+def trial_order_exploration(trials):
+    """探索的分析（2026-12-01追加）：ブロック内の試行順の効果。
+    ブロック内の位置を 0（最初の試行）〜1（最後の試行）にそろえる（短時間版は6試行、精度重視版は9試行のため）。
+    ①位置ごとの記述統計（前半・中盤・後半の3つに分け、参加者平均ベース）、
+    ②rel_error ~ 条件 + 提示時間 + 位置 + (1 | 参加者) で位置の主効果（最初→最後の変化）、
+    ③条件 × 位置の交互作用（条件によって試行順の効果が違うか。振動の効果がブロック内で強まるか; Patchitt et al., 2025）。"""
+    import statsmodels.formula.api as smf
+    tr = trials.copy()
+    n_block = tr["protocol"].map(lambda p: TRIALS_PER_CELL[p] * len(DURATIONS))
+    tr["pos"] = (tr["trial"] - 1) / (n_block - 1)
+    tr["third"] = pd.cut(tr["pos"], [-0.01, 1 / 3 - 1e-9, 2 / 3 - 1e-9, 1.01], labels=["前半", "中盤", "後半"])
+    desc = (tr.groupby(["pid", "condition", "third"], observed=True)["rel_error"].mean()
+              .groupby(["condition", "third"], observed=True).mean().unstack("third").reindex(CONDITIONS).reset_index())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit_main = smf.mixedlm("rel_error ~ C(condition, Treatment('true_heartbeat')) + C(target, Sum) + pos", tr, groups=tr["pid"]).fit(reml=True)
+        fit_int = smf.mixedlm("rel_error ~ C(condition, Treatment('true_heartbeat')) * pos + C(target, Sum)", tr, groups=tr["pid"]).fit(reml=True)
+    pos_main = contrast(fit_main, {"pos": 1})
+    inter = [n for n in fit_int.params.index if n.endswith(":pos")]
+    w = fit_int.wald_test(fe_selector(fit_int, inter), scalar=True)
+    slopes = {"true_heartbeat": contrast(fit_int, {"pos": 1})}
+    for c in ["fast_false", "slow_false", "no_vibration"]:
+        slopes[c] = contrast(fit_int, {"pos": 1, f"{cond_term(c)}:pos": 1})
+    slope_rows = pd.DataFrame([{"condition": c, **v} for c, v in slopes.items()])
+    return ["## 4.8 探索的分析：ブロック内の試行順", "",
+            "ブロック内の位置を 0（最初の試行）〜1（最後の試行）にそろえた（短時間版6試行・精度重視版9試行）。", "",
+            "### 位置ごとの相対誤差（前半・中盤・後半、参加者平均ベース）", "", fmt_table(desc), "",
+            "### 試行順の主効果",
+            "", "`rel_error ~ 条件 + 提示時間 + 位置 + (1 | 参加者)`。位置の係数は、ブロックの最初の試行から最後の試行までの相対誤差の変化。", "",
+            f"- 位置：{pos_main['estimate']:+.3f} [{pos_main['ci_low']:+.3f}, {pos_main['ci_high']:+.3f}], p = {pos_main['p']:.3f}", "",
+            "### 条件 × 位置の交互作用", "",
+            f"`rel_error ~ 条件 × 位置 + 提示時間 + (1 | 参加者)`。交互作用（Wald検定）：χ²({len(inter)}) = {float(w.statistic):.2f}, p = {float(w.pvalue):.3f}", "",
+            "条件ごとの位置の傾き（最初→最後の変化）：", "", fmt_table(slope_rows), ""]
+
+
 # ===== 出力 =====
 def fmt_table(df, floatfmt="{:.3f}"):
     cols = list(df.columns)
@@ -603,7 +638,8 @@ def main():
                "論文の表4.7用。参加者ごとのセル平均の差の平均（%ポイント）、括弧内は差がプラスの人数。"
                "「3つの平均」は4.4節の対比の平均差と同じ。記述的に示し、検定は行わない。", "",
                fmt_pairwise_by_duration(trials), ""]
-    report += ["## 4.7 探索的分析：音楽経験・打楽器経験", "",
+    report += trial_order_exploration(trials)
+    report += ["## 4.9 探索的分析：音楽経験・打楽器経験", "",
                "人数が少ないため、グループごとの対比の推定値と95%信頼区間を記述的に示す（有意差は主張しない）。", ""]
     report += group_exploration(trials, completed, "music_any", "楽器経験の有無")
     report += group_exploration(trials, completed, "percussion_any", "打楽器経験の有無（ドラム・パーカッション、期間を問わない）")
