@@ -14,3 +14,7 @@ __pycache__/
 
 # Analysis outputs (results; regenerate with analysis/analyze.py)
 analysis/output/
+
+# Thesis Word build outputs (regenerate with thesis/make_figures.py and thesis/build_docx.py)
+thesis/figures/
+thesis/*.docx
