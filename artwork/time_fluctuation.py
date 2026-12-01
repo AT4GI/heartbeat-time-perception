@@ -5,7 +5,7 @@ time_fluctuation.py
 
 体験者は胸に Woojer、左前腕に HW706 を着け、マウスカーソルを画面の上下に動かす。
 カーソルを上にするほど偽心拍（振動）のテンポが実測心拍より速く（最大 +10%）、画面が緑になる。
-下にするほど遅く（最大 −10%）、画面が赤くなる。テンポと色はカーソルを追って少しずつ変わる（既定 1%/秒）。
+下にするほど遅く（最大 −10%）、画面が赤くなる。テンポ・色・丸いカーソルはマウスを追って少しずつ変わる（既定 2.5%/秒）。
 画面には時間だけを表示する。大きい数字が「あなたの時計」、小さい数字が実際の時間。
 振動が速いほど、あなたの時計はゆっくり進む。考え方と根拠は artwork/README.md。
 
@@ -22,7 +22,7 @@ time_fluctuation.py
 
 主なオプション:
     --gain 0.5       テンポのずれを時計の進みに反映する強さ（0.5 = 本研究の実験結果に合わせた強さ）
-    --ramp 1.0       テンポが変わる速さの上限（%/秒）
+    --ramp 2.5       テンポが変わる速さの上限（%/秒）。丸いカーソルもこの速さでマウスを追う
     --seconds 60     1回の体験の長さ（秒）。過ぎると自動で止まる
     --fullscreen     全画面で起動する
     --no-log         体験の記録（artwork/logs/）を残さない
@@ -130,11 +130,11 @@ class Session:
         self.gain = gain
         self.ramp = ramp_per_sec / 100.0
         self.target = 0.0          # カーソルの位置で決まる目標のずれ（−0.10〜+0.10）
+        self.offset = 0.0          # 丸いカーソル・画面の色・振動に使うずれ（目標へ少しずつ近づく）
         self.reset()
 
     def reset(self):
         self.running = False
-        self.offset = 0.0          # 実際に振動に使っているずれ（目標へ少しずつ近づく）
         self.real = 0.0            # 実際の経過時間（秒）
         self.felt = 0.0            # 「あなたの時計」（秒）
         self.history = []          # (実時間, あなたの時計−実時間, ずれ)。画面には出さず保持する
@@ -144,9 +144,9 @@ class Session:
         return 1.0 / (1.0 + self.gain * self.offset)
 
     def step(self, dt):
-        goal = self.target if self.running else 0.0   # 止まっている間は、ずれを 0 へ戻す
+        # 止まっている間も、丸いカーソルと画面の色はカーソルを追う（振動と時計はスタート後だけ）
         step = self.ramp * dt
-        self.offset += max(-step, min(step, goal - self.offset))
+        self.offset += max(-step, min(step, self.target - self.offset))
         if self.running:
             self.real += dt
             self.felt += dt * self.clock_rate()
@@ -173,12 +173,13 @@ class App:
         self.log_writer = self.log_file = None
         self.last_sent = None
         self.last_logged = -1.0
+        self.mouse_x = None
 
         root.title("時間知覚の揺らぎ")
         root.geometry("1280x760")
         if args.fullscreen:
             root.attributes("-fullscreen", True)
-        self.c = tk.Canvas(root, bg=background(0), highlightthickness=0)
+        self.c = tk.Canvas(root, bg=background(0), highlightthickness=0, cursor="none")  # 矢印は隠し、丸いカーソルを描く
         self.c.pack(fill="both", expand=True)
         self.c.bind("<Motion>", self.move)
         self.c.bind("<Button-1>", lambda e: self.start())
@@ -194,6 +195,7 @@ class App:
     # --- カーソルの高さ → 目標のずれ（上端 +10%、中央 0、下端 −10%）
     def move(self, e):
         h = max(1, self.c.winfo_height())
+        self.mouse_x = e.x
         frac = min(1.0, max(0.0, (e.y - h * 0.1) / (h * 0.8)))   # 上下10%は端の値に張り付く
         self.s.target = MAX_OFFSET * (1 - 2 * frac)
 
@@ -276,6 +278,11 @@ class App:
         # 大きい数字：あなたの時計　小さい数字：実際の時間
         c.create_text(w / 2, h * 0.46, text=f"{s.felt:.3f}", fill=INK, font=(FONT_NUM, -int(h * 0.22)))
         c.create_text(w / 2, h * 0.66, text=f"{s.real:.3f}", fill=INK, font=(FONT_NUM, -int(h * 0.06)))
+        # 丸いカーソル：横はマウスにそのまま、縦は今のずれの位置（マウスを少し遅れて追う）
+        if self.mouse_x is not None:
+            y = h * 0.1 + h * 0.8 * (1 - s.offset / MAX_OFFSET) / 2
+            r = max(8, h * 0.018)
+            c.create_oval(self.mouse_x - r, y - r, self.mouse_x + r, y + r, fill=INK, outline="")
 
 
 def enable_dpi_awareness():
@@ -291,7 +298,7 @@ def main():
     ap = argparse.ArgumentParser(description="卒論作品「時間知覚の揺らぎ」")
     ap.add_argument("--simulate", action="store_true", help="HW706 なし（模擬心拍）")
     ap.add_argument("--gain", type=float, default=0.5, help="テンポのずれを時計に反映する強さ（既定 0.5）")
-    ap.add_argument("--ramp", type=float, default=1.0, help="テンポが変わる速さの上限 %%/秒（既定 1.0）")
+    ap.add_argument("--ramp", type=float, default=2.5, help="テンポが変わる速さの上限 %%/秒（既定 2.5）")
     ap.add_argument("--seconds", type=float, default=60.0, help="1回の体験の長さ（秒、既定 60）")
     ap.add_argument("--fullscreen", action="store_true", help="全画面で起動する")
     ap.add_argument("--no-log", action="store_true", help="体験の記録を残さない")
