@@ -227,7 +227,11 @@ def build(md_text):
             pf.left_indent = Cm(0.8 + 0.6 * (indent // 2))
             pf.first_line_indent = Cm(-0.5)
             pf.space_after = Pt(2)
-            p.add_run(("・" if mark in "-*" else mark + " "))
+            if mark in "-*":
+                if not re.match(r"^[①-⑳]", text):   # 「- ①…」は①を見出しにし、・は付けない
+                    p.add_run("・")
+            else:
+                p.add_run(mark + " ")
             add_inline(p, text)
             i += 1; continue
         # 段落（空行まで。行は連結する）
