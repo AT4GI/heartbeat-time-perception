@@ -173,6 +173,8 @@ def build(md_text):
             it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = text; r._element.append(it)
 
     md_text = re.sub(r"<!--.*?-->", "", md_text, flags=re.S)
+    # Obsidian の内部リンク [[ノート名]] / [[ノート名|表示名]]（表の中は \|）を表示名だけにする
+    md_text = re.sub(r"\[\[([^\]|\\]+)(?:\\?\|([^\]]+))?\]\]", lambda m: m.group(2) or m.group(1), md_text)
     lines = md_text.split("\n")
     i, n_title, first_chapter = 0, 0, True
     while i < len(lines):
