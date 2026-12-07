@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>卒論作品</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; background: #121417; color: #e9e9ea;
+         font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; place-items: center; }
+  main { width: min(880px, 92vw); padding: 6vh 0; }
+  h1 { font-weight: 300; font-size: 28px; letter-spacing: 0.02em; margin: 0 0 6px; }
+  p.lead { color: #9a9ca3; margin: 0 0 32px; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .card { border: 1px solid #2a2d33; border-radius: 12px; padding: 22px 22px 18px; background: #171a1e; }
+  .card h2 { margin: 0 0 8px; font-size: 19px; font-weight: 500; }
+  .card p { margin: 0 0 16px; color: #b5b7bd; font-size: 14px; line-height: 1.7; }
+  .swatch { height: 6px; border-radius: 3px; margin-bottom: 18px; }
+  .links { display: flex; gap: 10px; flex-wrap: wrap; }
+  a.btn { text-decoration: none; font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid #3a3e46; color: #e9e9ea; }
+  a.btn.primary { background: #e9e9ea; color: #121417; border-color: #e9e9ea; }
+  a.btn:hover { border-color: #8a8e96; }
+  .note { margin-top: 28px; color: #8a8c93; font-size: 13px; line-height: 1.8; }
+  code { background: #22252a; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>卒論作品</h1>
+  <p class="lead">胸の振動（偽心拍）と時間・心拍の作品。Chrome または Edge で開く。</p>
+  <div class="grid">
+    <section class="card">
+      <div class="swatch" style="background: linear-gradient(90deg, #961e1e, #121417 50%, #188040)"></div>
+      <h2>時間知覚の揺らぎ</h2>
+      <p>カーソルの高さで偽心拍のテンポを ±10% 変える。振動が速いほど「あなたの時計」がゆっくり進む。</p>
+      <div class="links">
+        <a class="btn primary" href="clock/">センサーで開始</a>
+        <a class="btn" href="clock/?simulate">センサーなしで試す</a>
+      </div>
+    </section>
+    <section class="card">
+      <div class="swatch" style="background: linear-gradient(90deg, #1f38cc, #0d8f9e 25%, #f0b340 50%, #ed5c24 75%, #cc144d)"></div>
+      <h2>ふたつの心拍（試作）</h2>
+      <p>左から人工の心拍の色、右から本来の心拍の色が流れ込み、絵具のように混ざる。人工の心拍に本来の心拍が引き寄せられると、色がひとつにまとまる。</p>
+      <div class="links">
+        <a class="btn primary" href="mix/">センサーで開始</a>
+        <a class="btn" href="mix/?simulate">センサーなしで試す</a>
+        <a class="btn" href="mix/?simulate&mode=mouse">カーソルで操作</a>
+      </div>
+    </section>
+  </div>
+  <p class="note">
+    最初のクリックで心拍センサー（HW706）を選ぶ画面が出る。接続できたら、もう一度クリックでスタート。<br>
+    振動は Windows の既定の音声出力から出る。出力を「スピーカー（Woojer Strap Edge）」にしておく。<br>
+    体験が終わると、記録（CSV）がダウンロードフォルダに保存される。数値の表示は <code>D</code>（作品2）、全画面は <code>F</code>。
+  </p>
+</main>
+</body>
+</html>
