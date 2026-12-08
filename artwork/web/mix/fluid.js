@@ -91,22 +91,23 @@ void main() { o = texture(src, vUv) * k; }`,
   display: `#version 300 es
 precision highp float;
 in vec2 vUv, vL, vR, vT, vB; out vec4 o;
-uniform sampler2D dye; uniform vec3 paper; uniform float gloss;
+uniform sampler2D dye; uniform vec3 paper; uniform float gloss; uniform float relief; uniform float coverEdge; uniform float depth;
 vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
 vec3 toSrgb(vec3 c) { return pow(c, vec3(1.0 / 2.2)); }
 void main() {
   vec4 d = texture(dye, vUv);
   float a = clamp(d.a, 0.0, 1.0);
   vec3 col = d.rgb / max(d.a, 1e-4);
-  float cover = smoothstep(0.0, 0.55, a);
-  vec3 c = mix(toLinear(paper), toLinear(col), cover);
+  float cover = smoothstep(0.0, coverEdge, a);
+  // 液が厚いところほど少し暗く濃く見せる（薄い液は下が透けて明るい）
+  vec3 c = mix(toLinear(paper), toLinear(col) * mix(1.0, 1.0 - depth, a), cover);
   // 絵具の厚み（量）から面の傾きを作り、光沢と陰影をつける
   float hL = texture(dye, vL).a, hR = texture(dye, vR).a, hT = texture(dye, vT).a, hB = texture(dye, vB).a;
-  vec3 n = normalize(vec3((hL - hR) * 6.0, (hB - hT) * 6.0, 1.0));
+  vec3 n = normalize(vec3((hL - hR) * relief, (hB - hT) * relief, 1.0));
   vec3 l = normalize(vec3(-0.45, 0.6, 0.9));
   float diff = clamp(dot(n, l), 0.0, 1.0);
-  float spec = pow(clamp(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 48.0);
-  c *= mix(1.0, 0.75 + 0.35 * diff, cover);
+  float spec = pow(clamp(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 90.0);
+  c *= mix(1.0, 1.0 - 0.25 * relief / 6.0 + 0.35 * relief / 6.0 * diff, cover);
   c += gloss * spec * cover;
   float vig = smoothstep(1.25, 0.35, length((vUv - 0.5) * vec2(1.25, 1.0)));
   c *= mix(0.78, 1.0, vig);
@@ -115,6 +116,12 @@ void main() {
 };
 
 export class Fluid {
+  // velDissipation：流れの止まりやすさ（小さいほど長く流れ続ける）　curl：細かい渦の強さ
+  // dyeDissipation：液が薄れていく速さ　relief：液の厚みの凹凸　coverEdge：この量で下が透けなくなる　depth：厚いところの暗さ
+  static THIN = { velDissipation: 0.08, dyeDissipation: 0.03, pressureIters: 24, curl: 10, paper: [0.07, 0.075, 0.085],
+                  gloss: 0.12, relief: 1.5, coverEdge: 1.0, depth: 0.3 };
+  static THICK = { velDissipation: 0.25, dyeDissipation: 0.004, pressureIters: 24, curl: 3, paper: [0.07, 0.075, 0.085],
+                   gloss: 0.22, relief: 6.0, coverEdge: 0.55, depth: 0.0 };
   constructor(canvas, { simRes = 128, dyeRes = 1024 } = {}) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: false });
     if (!gl) throw new Error('WebGL2 が使えません');
@@ -122,7 +129,8 @@ export class Fluid {
       throw new Error('浮動小数のテクスチャに描画できません');
     this.gl = gl; this.canvas = canvas;
     this.simRes = simRes; this.dyeRes = dyeRes;
-    this.cfg = { velDissipation: 0.25, dyeDissipation: 0.004, pressureIters: 24, curl: 3, paper: [0.07, 0.075, 0.085], gloss: 0.22 };
+    // THIN（既定）＝血液のようなさらさらの液。THICK＝はじめの版（どろどろの絵具）。mix/?thick で戻せる
+    this.cfg = { ...Fluid.THIN };
 
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -253,6 +261,7 @@ export class Fluid {
   }
 
   render() {
-    this.run('display', null, { dye: this.dye.read, paper: this.cfg.paper, gloss: this.cfg.gloss }, this.dye.texel);
+    const c = this.cfg;
+    this.run('display', null, { dye: this.dye.read, paper: c.paper, gloss: c.gloss, relief: c.relief, coverEdge: c.coverEdge, depth: c.depth }, this.dye.texel);
   }
 }

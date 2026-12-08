@@ -12,9 +12,10 @@
 //   novib             振動を出さない（画面だけ）     nolog   記録を保存しない
 //   warmup=20         開く前に 20 秒ぶん流しておく（はじめから画面に絵具が広がった状態にする。既定 20）
 //   flow=60  pulse=260  拍の間に流れ込む強さ／拍ごとに押し出す強さ
+//   thick             はじめの版のどろどろの絵具にする（既定は血液のようなさらさらの液）
 //   autostart         すぐにスタートする（simulate かつ novib のときだけ。動作確認用）
 //
-// 操作：クリック/スペース＝スタート（最初のクリックでセンサーに接続）、Esc＝ストップ、C＝絵具を消す、D＝数値の表示、F＝全画面
+// 操作：クリック/スペース＝スタート（最初のクリックでセンサーに接続し、つながったらそのままスタート）、Esc＝ストップ、C＝絵具を消す、D＝数値の表示、F＝全画面
 import { HeartRate, HeartbeatSynth, CsvLog, params } from '../common/heart.js';
 import { Fluid } from './fluid.js';
 
@@ -79,6 +80,7 @@ function showStatus(text) {
 let fluid;
 try {
   fluid = new Fluid($('c'));
+  if (P.has('thick')) Object.assign(fluid.cfg, Fluid.THICK);
 } catch (e) {
   document.body.innerHTML = `<p style="color:#eee;padding:2em;font:16px system-ui">この環境では表示できません：${e.message}</p>`;
   throw e;
@@ -117,12 +119,15 @@ function artificialBpm(real) {
 async function start() {
   if (s.running) return;
   if (!hr.simulate && !hr.connected && !connecting) {
+    // 接続できたら、もう一度クリックしなくてもそのままスタートする（できなければ、次のクリックでもう一度接続を試す。
+    // Web Bluetooth が使えないブラウザでは 72 BPM のままスタートする）
     connecting = true;
     if (!NOVIB) await synth.init();
-    await hr.connect();
+    const ok = await hr.connect();
     connecting = false;
-    return;
+    if (!ok && navigator.bluetooth) return;
   }
+  if (connecting) return;
   if (!NOVIB) await synth.init();
   Object.assign(s, { running: true, done: false, t: 0, baseline: null, baseSum: 0, baseN: 0 });
   if (!NOLOG) {
