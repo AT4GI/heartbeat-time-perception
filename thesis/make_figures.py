@@ -225,7 +225,7 @@ def fig4_1_ratings(ratings):
     ax.set_xticks(range(3)); ax.set_xticklabels([LABEL[c] for c in hb])
     ax.set_xlim(-0.55, 2.65)
     ax.set_yticks(range(1, 6)); ax.set_ylim(0.5, 5.5)
-    ax.set_ylabel("心拍らしさの評定（1〜5）")
+    ax.set_ylabel("自分の心拍だと感じた程度（1〜5）")
     ax.yaxis.grid(True, color=GRID, lw=0.8); ax.set_axisbelow(True)
     fig.savefig(OUT / "fig4_1_ratings.png"); plt.close(fig)
 
