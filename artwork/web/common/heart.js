@@ -12,7 +12,10 @@ export class HeartRate {
     this.onStatus = onStatus;
     this.bpm = 72;
     this.connected = false;
-    this.lastNotify = 0;
+    this.lastNotify = 0;      // 正しい心拍（40〜180）が最後に届いた時刻
+    this.lastRaw = 0;         // 何かしらの値が最後に届いた時刻（装着不良の 0 も含む）
+    this.connectedAt = 0;
+    this.everConnected = false;
     this.t0 = performance.now();
     this.simPull = null;       // 模擬心拍を引き寄せる関数（作品2のデモ用。null なら引き寄せない）
     this.simBpm = 72;
@@ -47,6 +50,8 @@ export class HeartRate {
           ch.addEventListener('characteristicvaluechanged', (e) => this.onNotify(e.target.value));
           await ch.startNotifications();
           this.connected = true;
+          this.everConnected = true;
+          this.connectedAt = performance.now();
           this.status(`${device.name || 'センサー'} 接続中`);
           return true;
         } catch (e) {
@@ -65,10 +70,16 @@ export class HeartRate {
   onNotify(view) {
     const flags = view.getUint8(0);
     const bpm = flags & 0x01 ? view.getUint16(1, true) : view.getUint8(1);
+    this.lastRaw = performance.now();
     if (bpm >= VALID_BPM[0] && bpm <= VALID_BPM[1]) {
       this.bpm = bpm;
       this.lastNotify = performance.now();
     }
+  }
+
+  // 正しい心拍が、直近 withinMs ミリ秒以内に届いているか
+  receiving(withinMs = 4000) {
+    return this.simulate || (this.connected && performance.now() - this.lastNotify < withinMs);
   }
 
   // 今の心拍（BPM）。dt は前回からの秒数（模擬心拍の引き寄せに使う）

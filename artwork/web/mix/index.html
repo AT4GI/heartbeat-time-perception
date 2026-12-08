@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ふたつの心拍</title>
 <style>
+  :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #121417; }
-  body { cursor: none; user-select: none; -webkit-user-select: none;
+  body { user-select: none; -webkit-user-select: none; color: #e9e9ea;
          font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body.playing { cursor: none; }
   #c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   #status { position: fixed; left: 1.2em; bottom: 1em; font-size: 13px; opacity: 0; transition: opacity 1.2s;
             pointer-events: none; color: rgba(255,255,255,0.75); text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
@@ -15,12 +17,119 @@
   #info { position: fixed; right: 1.2em; top: 1em; display: none; white-space: pre; font-size: 13px; line-height: 1.5;
           color: rgba(255,255,255,0.85); background: rgba(0,0,0,0.35); padding: 0.6em 0.9em; border-radius: 6px;
           font-variant-numeric: tabular-nums; pointer-events: none; }
+
+  /* 準備の画面・おわりの画面 */
+  .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: #121417;
+             transition: opacity 1.2s; }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+  .panel { width: min(620px, 92vw); }
+  h1 { font-weight: 300; font-size: 28px; margin: 0 0 6px; letter-spacing: 0.02em; }
+  .lead { color: #9a9ca3; font-size: 14px; margin: 0 0 26px; }
+  .step { border: 1px solid #2a2d33; border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; background: #171a1e;
+          transition: border-color 0.3s; }
+  .step.ok { border-color: #3c6b4a; }
+  .step h2 { margin: 0 0 4px; font-size: 17px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px;
+         background: #2a2d33; color: #cfd0d4; flex: none; }
+  .step.ok .num { background: #3c8a54; color: #fff; }
+  .where { color: #9a9ca3; font-size: 13px; font-weight: 400; }
+  .step p { margin: 6px 0 12px; color: #b5b7bd; font-size: 14px; line-height: 1.7; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 8px; border: 1px solid #3a3e46;
+           background: transparent; color: #e9e9ea; cursor: pointer; }
+  button:hover { border-color: #8a8e96; }
+  button.primary { background: #e9e9ea; color: #121417; border-color: #e9e9ea; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  .state { font-size: 14px; color: #cfd0d4; }
+  .state.good { color: #7fd39a; }
+  .state.warn { color: #f0b360; }
+  .hint { font-size: 13px; color: #9a9ca3; margin-top: 8px; line-height: 1.7; }
+  .heart { display: inline-block; color: #e8a23a; margin-right: 6px; }
+  .heart.beat { animation: beat var(--period, 0.83s) infinite; }
+  @keyframes beat { 0% { transform: scale(1.35); } 25% { transform: scale(1); } 100% { transform: scale(1); } }
+  .bpm { font-variant-numeric: tabular-nums; }
+  .go { margin-top: 22px; display: flex; align-items: center; gap: 14px; }
+  .go button { font-size: 16px; padding: 10px 28px; }
+  [hidden] { display: none !important; }
+  #end .panel { width: min(900px, 94vw); }
+  #end .row { margin-top: 18px; }
+  .legend { display: flex; gap: 20px; font-size: 13px; color: #cfd0d4; margin-bottom: 8px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 7px; }
+  .chartBox { position: relative; }
+  #chart { width: 100%; height: 340px; display: block; }
+  #tip { position: absolute; top: 6px; pointer-events: none; font-size: 13px; line-height: 1.6; white-space: pre;
+         background: #22252a; border: 1px solid #3a3e46; border-radius: 6px; padding: 6px 10px; color: #e9e9ea;
+         font-variant-numeric: tabular-nums; }
+  .summary { font-size: 14px; color: #cfd0d4; line-height: 1.8; white-space: pre-line; margin: 14px 0 0; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="status"></div>
 <div id="info"></div>
+
+<div id="setup" class="overlay">
+  <div class="panel">
+    <h1>ふたつの心拍</h1>
+    <p class="lead">機器を2つ着けます。上から順に進めてください。</p>
+
+    <section class="step" id="stepVib">
+      <h2><span class="num">1</span>振動スピーカー <span class="where">Woojer・胸に着ける</span></h2>
+      <p>Windows の音の出力を「スピーカー（Woojer Strap Edge）」にして、左胸に着けます。</p>
+      <div class="row">
+        <button id="vibTest">振動を試す</button>
+        <span class="state" id="vibState">まだ確かめていません</span>
+      </div>
+      <div class="row" id="vibAsk" hidden style="margin-top:10px">
+        <span class="state">胸に「ドクン」と振動を感じましたか？</span>
+        <button id="vibYes">感じた</button>
+        <button id="vibNo">感じない</button>
+      </div>
+      <div class="hint" id="vibHint" hidden>
+        ・Windows の音の出力が Woojer になっているか（画面右下のスピーカーのマーク）<br>
+        ・Woojer の電源と Bluetooth の接続<br>
+        ・Woojer の強さ（sensation = min + 9 クリック、headphones = min + 5 クリック）
+      </div>
+    </section>
+
+    <section class="step" id="stepHr">
+      <h2><span class="num">2</span>心拍計 <span class="where">HW706・左腕に着ける</span></h2>
+      <p>HW706 の電源を入れ、左の前腕に肌にぴったり着けます。「接続する」を押し、出てきた一覧から HW706 を選びます。<br>
+         Windows の設定でのペアリングは要りません（このページから直接つなぎます）。</p>
+      <div class="row">
+        <button id="hrConnect">接続する</button>
+        <span class="state" id="hrState">まだつながっていません</span>
+      </div>
+      <div class="hint" id="hrHint" hidden></div>
+    </section>
+
+    <div class="go">
+      <button class="primary" id="startBtn" disabled>はじめる</button>
+      <span class="state" id="goNote">心拍計がつながると押せます</span>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <h1>おわり</h1>
+    <p class="lead">あなたの心拍と、胸の振動のテンポの移り変わり</p>
+    <div class="legend">
+      <span><i style="background:#d18f22"></i>あなたの心拍</span>
+      <span><i style="background:#2f9fd8"></i>胸の振動（偽心拍）</span>
+    </div>
+    <div class="chartBox">
+      <canvas id="chart"></canvas>
+      <div id="tip" hidden></div>
+    </div>
+    <p class="summary" id="endNote"></p>
+    <div class="row">
+      <button class="primary" id="againBtn">もう一度</button>
+      <button id="backBtn">準備の画面へ</button>
+    </div>
+  </div>
+</div>
+
 <script type="module" src="mix.js"></script>
 </body>
 </html>

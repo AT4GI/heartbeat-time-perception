@@ -218,6 +218,13 @@ export class Fluid {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  // 絵具と流れをすべて消す
+  clear() {
+    this.dye = this.double(this.dye.w, this.dye.h);
+    this.vel = this.double(this.vel.w, this.vel.h);
+    this.pres = this.double(this.pres.w, this.pres.h);
+  }
+
   aspect() { return this.canvas.width / this.canvas.height; }
 
   // x, y は 0〜1（左下が原点）。force は 1 秒あたりのセル数のおおよその単位
