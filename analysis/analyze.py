@@ -259,6 +259,8 @@ def paired_contrasts(trials):
         "fast − true": pm["fast_false"] - pm["true_heartbeat"],
         "slow − true": pm["slow_false"] - pm["true_heartbeat"],
         "心拍3条件平均 − 振動なし（仮説4）": pm[HEARTBEAT_CONDITIONS].mean(axis=1) - pm["no_vibration"],
+        # 探索的（2026-12-08追加、仮説2の非対称性）：等倍からの二方向の変化が釣り合うか。0なら対称
+        "非対称性：fast + slow − 2×true（探索的）": pm["fast_false"] + pm["slow_false"] - 2 * pm["true_heartbeat"],
     }
     rows = []
     for label, d in diffs.items():
