@@ -148,6 +148,7 @@ function hrView() {
   const now = performance.now();
   if (SIMULATE) return { cls: 'good', text: `✓ 模擬心拍で試しています`, ok: true, heart: true };
   if (connecting) return { cls: '', text: '一覧から HW706 を選んでください…（選ぶとつなぎます）', ok: false };
+  if (hr.reconnecting) return { cls: 'warn', text: '接続が切れたので、つなぎ直しています…', ok: false };
   if (!hr.connected) {
     return hr.everConnected
       ? { cls: 'warn', text: '接続が切れました。もう一度「接続する」を押してください', ok: false }
@@ -160,6 +161,13 @@ function hrView() {
   return { cls: 'warn', text: '心拍が届きません。HW706 の画面に心拍が出ているか確かめてください', ok: false };
 }
 
+// 心拍の受け取りの様子（途切れの原因を見分けるため）
+function diagText() {
+  const d = hr.diag(), f = (x) => (isNaN(x) ? '—' : x.toFixed(1));
+  return `受け取り ${d.raw} 回（うち 0 などの読めない値 ${d.invalid} 回）・接続が切れた回数 ${d.disconnects}\n` +
+         `届く間隔：平均 ${f(d.avg)} 秒・最長 ${f(d.max)} 秒（直近1分）・最後に届いてから ${f(d.since)} 秒`;
+}
+
 function updateSetup() {
   if (s.phase !== 'setup') return;
   const v = hrView();
@@ -169,6 +177,7 @@ function updateSetup() {
     ? `${v.text}　<span class="heart beat" style="--period:${(60 / hr.current()).toFixed(2)}s">♥</span><span class="bpm">${Math.round(hr.current())} BPM</span>`
     : v.text;
   $('stepHr').classList.toggle('ok', v.ok);
+  if (!SIMULATE && hr.everConnected) { $('hrDiag').hidden = false; $('hrDiag').textContent = diagText(); }
   $('hrConnect').textContent = hr.connected ? 'つなぎ直す' : '接続する';
   $('hrConnect').disabled = connecting || SIMULATE;
   $('startBtn').disabled = !v.ok;
@@ -464,7 +473,7 @@ function update(dt) {
     infoEl.textContent =
       `本来 ${realBpm.toFixed(1)} BPM\n偽心拍 ${s.playing ? s.fake.toFixed(1) + ' BPM' : '—'}\n基準 ${s.baseline ? s.baseline.toFixed(1) : '—'}\n` +
       `近さ ${s.baseline ? c.toFixed(2) : '—'}\n流れの速さ ×${s.speed.toFixed(2)}\n${s.phase}  ${s.t.toFixed(1)} / ${LIMIT} 秒` +
-      `${SIMULATE ? '\nsimulate' : ''}${NOVIB ? '  振動なし' : ''}`;
+      `${SIMULATE ? '\nsimulate' : '\n' + diagText()}${NOVIB ? '  振動なし' : ''}`;
   }
 }
 

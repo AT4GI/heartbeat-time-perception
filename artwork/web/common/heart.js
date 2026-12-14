@@ -16,6 +16,10 @@ export class HeartRate {
     this.lastRaw = 0;         // 何かしらの値が最後に届いた時刻（装着不良の 0 も含む）
     this.connectedAt = 0;
     this.everConnected = false;
+    this.device = null;
+    this.ch = null;
+    this.reconnecting = false;
+    this.stats = { raw: 0, valid: 0, invalid: 0, lastInvalid: null, disconnects: 0, gaps: [] };
     this.t0 = performance.now();
     this.simPull = null;       // 模擬心拍を引き寄せる関数（作品2のデモ用。null なら引き寄せない）
     this.simBpm = 72;
@@ -24,7 +28,7 @@ export class HeartRate {
 
   status(text) { this.statusText = text; this.onStatus(text); console.log('[心拍]', text); }
 
-  // ユーザーの操作（クリックなど）の中で呼ぶ必要がある
+  // ユーザーの操作（クリックなど）の中で呼ぶ必要がある（センサーを選ぶ画面を出すため）
   async connect() {
     if (this.simulate || this.connected) return true;
     if (!navigator.bluetooth) {
@@ -37,48 +41,91 @@ export class HeartRate {
         filters: [{ services: ['heart_rate'] }, { namePrefix: 'HW706' }],
         optionalServices: ['heart_rate'],
       });
-      device.addEventListener('gattserverdisconnected', () => {
-        this.connected = false;
-        this.status('センサーとの接続が切れました（直前の値で続行。クリックで再接続）');
-      });
-      let lastErr;
-      for (let attempt = 1; attempt <= 3; attempt++) {   // Windows では接続直後に失敗することがある
-        try {
-          const server = await device.gatt.connect();
-          const service = await server.getPrimaryService('heart_rate');
-          const ch = await service.getCharacteristic('heart_rate_measurement');
-          ch.addEventListener('characteristicvaluechanged', (e) => this.onNotify(e.target.value));
-          await ch.startNotifications();
-          this.connected = true;
-          this.everConnected = true;
-          this.connectedAt = performance.now();
-          this.status(`${device.name || 'センサー'} 接続中`);
-          return true;
-        } catch (e) {
-          lastErr = e;
-          this.status(`接続失敗（${attempt}/3）: ${e.message}`);
-          await new Promise((r) => setTimeout(r, 1500));
-        }
+      if (this.device !== device) {
+        this.device = device;
+        device.addEventListener('gattserverdisconnected', () => this.onDisconnect());
       }
-      throw lastErr;
+      await this.attach(3);
+      return true;
     } catch (e) {
       this.status(`センサーに接続できませんでした（72 BPM で続行）: ${e.message}`);
       return false;
     }
   }
 
+  // 選んだセンサーにつなぎ、心拍の通知を受け取り始める（一度選んだセンサーなら、クリックなしでつなぎ直せる）
+  async attach(tries) {
+    let lastErr;
+    for (let attempt = 1; attempt <= tries; attempt++) {   // Windows では接続直後に失敗することがある
+      try {
+        const server = await this.device.gatt.connect();
+        const service = await server.getPrimaryService('heart_rate');
+        const ch = await service.getCharacteristic('heart_rate_measurement');
+        if (this.ch !== ch) {
+          this.ch = ch;
+          ch.addEventListener('characteristicvaluechanged', (e) => this.onNotify(e.target.value));
+        }
+        await ch.startNotifications();
+        this.connected = true;
+        this.everConnected = true;
+        this.connectedAt = performance.now();
+        this.status(`${this.device.name || 'センサー'} 接続中`);
+        return;
+      } catch (e) {
+        lastErr = e;
+        this.status(`接続失敗（${attempt}/${tries}）: ${e.message}`);
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    throw lastErr;
+  }
+
+  // 接続が切れたら、自動でつなぎ直す（その間は直前の値で続ける）
+  async onDisconnect() {
+    this.connected = false;
+    this.stats.disconnects++;
+    if (this.reconnecting) return;
+    this.reconnecting = true;
+    this.status('センサーとの接続が切れました。つなぎ直しています…（直前の値で続行）');
+    while (!this.connected) {
+      try { await this.attach(1); } catch { await new Promise((r) => setTimeout(r, 1000)); }
+    }
+    this.reconnecting = false;
+  }
+
   onNotify(view) {
     const flags = view.getUint8(0);
     const bpm = flags & 0x01 ? view.getUint16(1, true) : view.getUint8(1);
-    this.lastRaw = performance.now();
+    const now = performance.now();
+    const st = this.stats;
+    if (this.lastRaw) {
+      const gap = now - this.lastRaw;
+      st.gaps.push([now, gap]);
+      while (st.gaps.length && st.gaps[0][0] < now - 60000) st.gaps.shift();
+    }
+    this.lastRaw = now;
+    st.raw++;
     if (bpm >= VALID_BPM[0] && bpm <= VALID_BPM[1]) {
       this.bpm = bpm;
-      this.lastNotify = performance.now();
+      this.lastNotify = now;
+      st.valid++;
+    } else {
+      st.invalid++;
+      st.lastInvalid = bpm;
     }
   }
 
-  // 正しい心拍が、直近 withinMs ミリ秒以内に届いているか
-  receiving(withinMs = 4000) {
+  // 受け取りの様子（途切れの原因を見分けるため）。直近1分の、通知の間隔の平均と最大
+  diag() {
+    const st = this.stats, g = st.gaps.map((x) => x[1]);
+    const avg = g.length ? g.reduce((a, b) => a + b, 0) / g.length / 1000 : NaN;
+    const max = g.length ? Math.max(...g) / 1000 : NaN;
+    const since = this.lastRaw ? (performance.now() - this.lastRaw) / 1000 : NaN;
+    return { ...st, gaps: undefined, avg, max, since };
+  }
+
+  // 正しい心拍が、直近 withinMs ミリ秒以内に届いているか（HW706 は数秒あくことがあるので、既定は 8 秒）
+  receiving(withinMs = 8000) {
     return this.simulate || (this.connected && performance.now() - this.lastNotify < withinMs);
   }
 
@@ -124,11 +171,18 @@ export class HeartbeatSynth {
   }
 
   // ユーザーの操作の中で呼ぶ（ブラウザは操作なしに音を出せない）
-  async init() {
-    if (this.ctx) { await this.ctx.resume(); return; }
+  // sinkId を渡すと、その出力先（例：Woojer）から出す（作品3で、音楽と振動の出力先を分けるため）
+  async init(sinkId) {
+    if (this.ctx) { await this.setSink(sinkId); await this.ctx.resume(); return; }
     this.build(new AudioContext({ latencyHint: 'interactive' }));
+    await this.setSink(sinkId);
     this.timer = setInterval(() => this.schedule(), 25);
     await this.ctx.resume();
+  }
+
+  async setSink(sinkId) {
+    if (!this.ctx || sinkId === undefined || !this.ctx.setSinkId) return;
+    try { await this.ctx.setSinkId(sinkId || ''); } catch (e) { console.warn('[振動] 出力先を変えられません', e); }
   }
 
   // 音の経路を組み立てる（動作確認では OfflineAudioContext を渡して波形を調べる）

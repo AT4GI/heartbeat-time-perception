@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時間の残響</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0e; }
+  body { user-select: none; -webkit-user-select: none; color: #e9e9ea;
+         font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body.playing { cursor: none; }
+  #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #prompt { position: fixed; left: 0; right: 0; bottom: 14vh; text-align: center; font-size: 17px; letter-spacing: 0.04em;
+            color: rgba(255,255,255,0.8); opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+  #prompt.show { opacity: 1; }
+  #status { position: fixed; left: 1.2em; bottom: 1em; font-size: 13px; opacity: 0; transition: opacity 1.2s;
+            pointer-events: none; color: rgba(255,255,255,0.75); }
+  #status.show { opacity: 1; transition: opacity 0.2s; }
+  #info { position: fixed; right: 1.2em; top: 1em; display: none; white-space: pre; font-size: 13px; line-height: 1.5;
+          color: rgba(255,255,255,0.85); background: rgba(0,0,0,0.4); padding: 0.6em 0.9em; border-radius: 6px;
+          font-variant-numeric: tabular-nums; pointer-events: none; }
+
+  .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: #121417; transition: opacity 1.2s;
+             overflow-y: auto; }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+  .panel { width: min(640px, 92vw); padding: 5vh 0; }
+  h1 { font-weight: 300; font-size: 28px; margin: 0 0 6px; letter-spacing: 0.02em; }
+  .lead { color: #9a9ca3; font-size: 14px; margin: 0 0 24px; line-height: 1.7; }
+  .step { border: 1px solid #2a2d33; border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; background: #171a1e;
+          transition: border-color 0.3s; }
+  .step.ok { border-color: #3c6b4a; }
+  .step h2 { margin: 0 0 4px; font-size: 17px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px;
+         background: #2a2d33; color: #cfd0d4; flex: none; }
+  .step.ok .num { background: #3c8a54; color: #fff; }
+  .where { color: #9a9ca3; font-size: 13px; font-weight: 400; }
+  .step p { margin: 6px 0 12px; color: #b5b7bd; font-size: 14px; line-height: 1.7; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 8px; border: 1px solid #3a3e46;
+           background: transparent; color: #e9e9ea; cursor: pointer; }
+  button:hover { border-color: #8a8e96; }
+  button.primary { background: #e9e9ea; color: #121417; border-color: #e9e9ea; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  select { font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 6px; background: #22252a; color: #e9e9ea;
+           border: 1px solid #3a3e46; max-width: 100%; }
+  label.check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+  .state { font-size: 14px; color: #cfd0d4; }
+  .state.good { color: #7fd39a; }
+  .state.warn { color: #f0b360; }
+  .hint { font-size: 13px; color: #9a9ca3; margin-top: 8px; line-height: 1.7; }
+  .heart { display: inline-block; color: #e8a23a; margin-right: 6px; }
+  .heart.beat { animation: beat var(--period, 0.83s) infinite; }
+  @keyframes beat { 0% { transform: scale(1.35); } 25% { transform: scale(1); } 100% { transform: scale(1); } }
+  .go { margin-top: 20px; display: flex; align-items: center; gap: 14px; }
+  .go button { font-size: 16px; padding: 10px 28px; }
+  .outs { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; font-size: 14px; margin: 10px 0; }
+  [hidden] { display: none !important; }
+
+  #end .panel { width: min(960px, 94vw); }
+  .shapes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 8px 0 22px; }
+  .shape { text-align: center; font-size: 13px; color: #cfd0d4; font-variant-numeric: tabular-nums; line-height: 1.6; }
+  .shape canvas { width: 100%; aspect-ratio: 1; display: block; background: #0b0c0e; border-radius: 8px; }
+  #final { width: 100%; height: 300px; display: block; background: #0b0c0e; border-radius: 10px; margin-bottom: 16px; }
+  .shape .pct { color: #9a9ca3; }
+  .sub { font-size: 14px; color: #cfd0d4; margin: 0 0 6px; }
+  .chartBox { position: relative; }
+  #chart { width: 100%; height: 260px; display: block; }
+  #tip { position: absolute; top: 6px; pointer-events: none; font-size: 13px; line-height: 1.6; white-space: pre;
+         background: #22252a; border: 1px solid #3a3e46; border-radius: 6px; padding: 6px 10px; color: #e9e9ea;
+         font-variant-numeric: tabular-nums; }
+  #end .row { margin-top: 18px; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="prompt"></div>
+<div id="status"></div>
+<div id="info"></div>
+
+<div id="setup" class="overlay">
+  <div class="panel">
+    <h1>時間の残響</h1>
+    <p class="lead">あなたの心拍のテンポで音楽が鳴ります。ときどき画面に図形がはっきり出るので、見えていた長さを覚えて、<br>
+      消えたら同じ長さだと思うだけ、スペースキーを押し続けてください。そのずれが、音楽の響きと図形になります。</p>
+
+    <section class="step" id="stepSound">
+      <h2><span class="num">1</span>音 <span class="where">ヘッドホン・スピーカー</span></h2>
+      <p>ヘッドホンを着けるか、スピーカーの音量を上げてください。</p>
+      <div class="row">
+        <button id="soundTest">音を試す</button>
+        <span class="state" id="soundState">まだ確かめていません</span>
+        <button id="soundYes" hidden>聞こえた</button>
+      </div>
+    </section>
+
+    <section class="step" id="stepHr">
+      <h2><span class="num">2</span>心拍計 <span class="where">HW706・左腕に着ける</span></h2>
+      <p>HW706 の電源を入れ、左の前腕に肌にぴったり着けます。「接続する」を押し、一覧から HW706 を選びます。<br>
+         Windows の設定でのペアリングは要りません。</p>
+      <div class="row">
+        <button id="hrConnect">接続する</button>
+        <span class="state" id="hrState">まだつながっていません</span>
+      </div>
+      <div class="hint" id="hrHint" hidden></div>
+    </section>
+
+    <section class="step" id="stepVib">
+      <h2><span class="num">3</span>胸の振動 <span class="where">Woojer・使うときだけ</span></h2>
+      <label class="check"><input type="checkbox" id="useVib"> 心拍に合わせて、胸にも振動を出す</label>
+      <div id="vibBox" hidden>
+        <p>音楽と振動を別の出力から出します。「出力先を選ぶ」を押すと、機器の名前を出すためにマイクの許可を求められます（録音はしません）。</p>
+        <div class="row"><button id="pickOut">出力先を選ぶ</button><span class="state" id="outState"></span></div>
+        <div class="outs" id="outs" hidden>
+          <span>音楽</span><select id="outMusic"></select>
+          <span>振動</span><select id="outVib"></select>
+        </div>
+        <div class="row"><button id="vibTest">振動を試す</button><span class="state" id="vibState"></span></div>
+      </div>
+    </section>
+
+    <div class="go">
+      <button class="primary" id="startBtn" disabled>はじめる</button>
+      <span class="state" id="goNote">心拍計がつながると押せます</span>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <h1>あなたの時間の残響</h1>
+    <p class="lead" id="endLead"></p>
+    <canvas id="final"></canvas>
+    <p class="sub">回ごとの図形（再現したあと）と、あなたが再現した長さ</p>
+    <div class="shapes" id="shapes"></div>
+    <p class="sub">あなたの心拍（BPM）。帯は形が見えていた時間と、スペースを押していた時間</p>
+    <div class="chartBox">
+      <canvas id="chart"></canvas>
+      <div id="tip" hidden></div>
+    </div>
+    <div class="row">
+      <button class="primary" id="saveSong">曲を保存</button>
+      <button id="againBtn">もう一度</button>
+      <button id="backBtn">準備の画面へ</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="echo.js"></script>
+</body>
+</html>
