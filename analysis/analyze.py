@@ -301,6 +301,21 @@ def saq_correlation(trials, completed, col, label):
     return [f"#### {label}（平均 {saq.mean():.1f}, SD {saq.std():.1f}）", "", fmt_table(pd.DataFrame(rows)), ""]
 
 
+def saq_overall_correlation(trials, completed, col="saq_total28"):
+    """探索的（2026-12-14追加、本人指示）：SAQ得点と、参加者ごとの全体の相対誤差（全振動条件）のPearson相関。
+    Khoshnoud et al.（2024）の「SAQが高いほど長く再生する」との比較用。提示時間ごと（全条件の平均）と、提示時間の平均。"""
+    saq = completed.set_index("pid")[col].dropna()
+    by_target = trials.groupby(["pid", "target"])["rel_error"].mean().unstack()
+    series = {f"{t:g}秒": by_target[t] for t in by_target.columns}
+    series["3つの提示時間の平均"] = by_target.mean(axis=1)
+    rows = []
+    for name, d in series.items():
+        both = pd.concat([saq, d.rename("d")], axis=1, join="inner").dropna()
+        r, p = stats.pearsonr(both[col], both["d"])
+        rows.append({"相対誤差": name, "N": len(both), "r": r, "p": p})
+    return ["### 探索的：SAQ合計と全体の相対誤差（全振動条件）の相関", "", fmt_table(pd.DataFrame(rows)), ""]
+
+
 def fe_selector(result, names):
     """指定した固定効果がすべて0という帰無仮説の制約行列（wald_test用。列は全パラメータ＝固定効果＋分散成分）。"""
     params = list(result.params.index)
@@ -603,6 +618,7 @@ def main():
     report += ["### 探索的：SAQの2因子別（Longarzo et al., 2015。項目30は両因子に含む）", ""]
     report += saq_correlation(trials, completed, "saq_visceral", "F1 内臓感覚（15項目）")
     report += saq_correlation(trials, completed, "saq_somatic", "F2 体性感覚（14項目）")
+    report += saq_overall_correlation(trials, completed)
 
     # --- 4.6 感度分析 ---
     report += ["## 4.6 感度分析（主要分析の対比が以下の条件で変わるか）", ""]
