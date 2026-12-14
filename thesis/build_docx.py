@@ -215,7 +215,9 @@ def build(md_text):
         if fm:
             add_figure(doc, fm.group(1), fm.group(2), fm.group(3)); i += 1; continue
         if line.startswith(">"):
-            # 引用ブロックは草稿内の作業メモ（分析ファイルの対応・書誌照合の記録）なので、提出用のWord版には入れない
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Cm(0.5)
+            add_inline(p, line.lstrip("> ").strip(), size=9, color=RGBColor(0x66, 0x66, 0x66))
             i += 1; continue
         lm = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
         if lm and not line.startswith("**"):
