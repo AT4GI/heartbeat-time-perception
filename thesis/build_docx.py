@@ -173,6 +173,22 @@ def add_table(doc, rows):
         grid.gridCol_lst[j].w = Cm(w)
         for cell in t.columns[j].cells:
             cell.width = Cm(w)
+    # 一番左の列が空のセルは、上のセルと縦に結合する（例：表4.3の「4秒」が下の3行にもかかる）（2026-12-14追加）
+    def vmerge(cell, restart):
+        tcpr = cell._element.get_or_add_tcPr()
+        v = OxmlElement("w:vMerge")
+        if restart:
+            v.set(qn("w:val"), "restart")
+        tcpr.append(v)
+    start = None
+    for i in range(1, len(cells)):
+        empty = not (cells[i][0] if cells[i] else "").strip()
+        if empty and start is not None:
+            if start == i - 1:
+                vmerge(t.cell(start, 0), True)
+            vmerge(t.cell(i, 0), False)
+        elif not empty:
+            start = i
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
 
