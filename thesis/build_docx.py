@@ -125,16 +125,54 @@ def add_table(doc, rows):
                 for r in p.runs:
                     r.bold = True
                 shade(cell, "EFEFEF")
-    # 列幅：各列の最長の文字数（全角は2、上限30）に比例させ、本文幅16cmに収める
-    def width(s):
-        s = re.sub(r"[*`]", "", s)
-        return max(6, min(30, sum(2 if ord(ch) > 0x2E7F else 1 for ch in s)) + 3)
-    weights = [max(width(r[j]) if j < len(r) else 2 for r in cells) for j in range(ncol)]
-    total = sum(weights)
+    # セルの左右の余白を狭くする（既定 0.19cm → 0.1cm）
+    tblpr = t._tbl.tblPr
+    mar = OxmlElement("w:tblCellMar")
+    for side in ("left", "right"):
+        e = OxmlElement(f"w:{side}")
+        e.set(qn("w:w"), str(int(Cm(0.1).twips))); e.set(qn("w:type"), "dxa")
+        mar.append(e)
+    tblpr.append(mar)
+    # 行の途中でページをまたがせない。表が1ページに収まるなら途中で切らない。見出し行は次のページでも繰り返す
+    for i, row in enumerate(t.rows):
+        trpr = row._tr.get_or_add_trPr()
+        trpr.append(OxmlElement("w:cantSplit"))
+        if i == 0:
+            trpr.append(OxmlElement("w:tblHeader"))
+        if i < len(t.rows) - 1:
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    p.paragraph_format.keep_with_next = True
+    # 列幅（2026-12-14 改訂）：各列の最長のセルを1行で書くのに必要な幅（8.5pt で全角 0.31cm・半角 0.16cm と見積もる）を求め、
+    # 本文幅16cmに収まればその比で広げる。収まらなければ、見出しが1行に収まる幅を下限に、各列の余裕に比例して削る
+    TOTAL = 16.0
+    def need(s, bold=False):
+        s = re.sub(r"[*`]|\\(?=\|)", "", s)
+        w = sum(0.31 if ord(ch) > 0x2E7F else 0.16 for ch in s)
+        return w * (1.05 if bold else 1.0) + 0.3
+    natural = [max(need(r[j], i == 0) if j < len(r) else 0.5 for i, r in enumerate(cells)) for j in range(ncol)]
+    floor = [max(need(cells[0][j], True) if j < len(cells[0]) else 0.5, 1.0) for j in range(ncol)]
+    widths = list(natural)
+    if sum(widths) <= TOTAL:
+        widths = [w * TOTAL / sum(widths) for w in widths]
+    else:
+        while sum(widths) > TOTAL + 1e-6:
+            cand = [j for j in range(ncol) if widths[j] > floor[j] + 1e-6]
+            if not cand:
+                widths = [w * TOTAL / sum(widths) for w in widths]
+                break
+            # はみ出す分を、下限より余裕のある列で、余裕に比例して分け合う
+            over = sum(widths) - TOTAL
+            slack = {k: widths[k] - floor[k] for k in cand}
+            tot = sum(slack.values())
+            for k in cand:
+                widths[k] -= min(slack[k], over * slack[k] / tot)
     t.autofit = False
-    for j, w in enumerate(weights):
+    grid = t._tbl.tblGrid
+    for j, w in enumerate(widths):
+        grid.gridCol_lst[j].w = Cm(w)
         for cell in t.columns[j].cells:
-            cell.width = Cm(16.0 * w / total)
+            cell.width = Cm(w)
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
 
