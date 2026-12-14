@@ -163,6 +163,30 @@ def cell_means(trials):
     return cell
 
 
+def fig4_reproduced(trials):
+    """提示時間ごとの再生時間（参加者ごとの平均と、参加者平均±SE）（2026-12-15追加）"""
+    cell = trials.groupby(["pid", "target", "condition"])["reproduced"].mean().reset_index()
+    pt = cell.groupby(["pid", "target"])["reproduced"].mean().unstack()
+    fig, ax = plt.subplots(figsize=(4.6, 3.8))
+    ax.plot([2.5, 13.5], [2.5, 13.5], color=INK2, lw=1, ls="--", zorder=1, label="提示時間と同じ長さ")
+    for i, (_, row) in enumerate(pt.iterrows()):
+        ax.plot(pt.columns, row.values, color="#b9b9b9", lw=0.7, marker="o", ms=3.5, mec="white", mew=0.4, zorder=2,
+                label="参加者ごとの平均" if i == 0 else None)
+    m, se = pt.mean(), pt.sem()
+    ax.errorbar(pt.columns + 0.25, m, yerr=se, color="#1b64be", marker="o", ms=7, capsize=4, lw=2, zorder=3,
+                label="参加者平均±標準誤差")
+    for x, v in zip(pt.columns, m):
+        ax.text(x + 0.6, v, f"{v + 1e-9:.2f}秒", va="center", fontsize=8.5, color=INK, zorder=4,
+                bbox=dict(fc="white", ec="none", pad=1))
+    ax.legend(frameon=False, loc="upper left", fontsize=8.5)
+    ax.set_xticks([4, 8, 12]); ax.set_xticklabels(["4秒", "8秒", "12秒"])
+    ax.set_yticks([2, 4, 6, 8, 10, 12, 14])
+    ax.set_xlim(2.5, 14.2); ax.set_ylim(1.5, 15)
+    ax.set_xlabel("提示時間"); ax.set_ylabel("再生時間（秒）")
+    ax.yaxis.grid(True, color=GRID, lw=0.8); ax.set_axisbelow(True)
+    fig.savefig(OUT / "fig4_reproduced.png"); plt.close(fig)
+
+
 def fig4_2_condition_duration(trials):
     """条件×提示時間の相対誤差（参加者平均±SE）"""
     cell = cell_means(trials)
@@ -237,6 +261,7 @@ def main():
     participants, _, ratings = analyze.build_dataset(analyze.DEFAULT_DATA_DIR, False, 0)
     completed = participants[participants["completed"]]
     ratings = ratings[ratings["pid"].isin(completed["pid"]) & ratings["condition"].isin(CONDS[:3])]
+    fig4_reproduced(trials)
     fig4_2_condition_duration(trials)
     fig4_3_contrasts(trials)
     fig4_1_ratings(ratings)
