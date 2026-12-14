@@ -74,7 +74,7 @@ def fig2_1_pacemaker():
     ax.text(gx, 6.45, "注意の\nゲート", ha="center", va="center", fontsize=8.5, color=INK2, linespacing=1.1)
     ax.text(jx + jw / 2, 6.45, "蓄積器", ha="center", fontsize=8.5, color=INK2)
     rows = [(5.0, "通常", 8, set(), 0.75, "#257de0", "→ 4秒と感じる"),
-            (3.1, "覚醒で\nペースメーカーが速い", 12, set(), 0.75, "#f47230", "→ 長く感じる\n　（長く再生）"),
+            (3.1, "ペースメーカーが速い", 12, set(), 0.75, "#f47230", "→ 長く感じる\n　（長く再生）"),
             (1.2, "時間から\n注意がそれる", 8, {1, 3, 6}, 0.22, "#00b894", "→ 短く感じる\n　（短く再生）")]
     for y, lab, n, lost, gap, col, res in rows:
         ax.text(2.65, y, lab, ha="right", va="center", fontsize=8.5, color=INK, linespacing=1.3)
