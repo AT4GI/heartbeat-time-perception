@@ -335,7 +335,45 @@ def rm_anova(trials):
     from statsmodels.stats.anova import AnovaRM
     cell = trials.groupby(["pid", "condition", "target"], as_index=False)["rel_error"].mean()
     complete = cell.groupby("pid").filter(lambda g: len(g) == len(CONDITIONS) * len(DURATIONS))
-    return AnovaRM(complete, "rel_error", "pid", within=["condition", "target"]).fit().anova_table
+    table = AnovaRM(complete, "rel_error", "pid", within=["condition", "target"]).fit().anova_table
+    return add_greenhouse_geisser(table, complete)
+
+
+def _orthonormal_contrasts(k):
+    """k水準の要因について、平均と直交する正規直交な対比行列（k × (k-1)）。"""
+    q, _ = np.linalg.qr(np.column_stack([np.ones(k), np.eye(k)[:, :k - 1]]))
+    return q[:, 1:]
+
+
+def _gg_epsilon(y, contrasts):
+    """Greenhouse-Geisser のε。y は参加者 × 水準の行列、contrasts は正規直交な対比行列。"""
+    s = np.cov(y @ contrasts, rowvar=False)
+    s = np.atleast_2d(s)
+    return float(np.trace(s) ** 2 / (s.shape[0] * np.trace(s @ s)))
+
+
+def add_greenhouse_geisser(table, complete):
+    """反復測定分散分析の表に、Greenhouse-Geisser のεと補正後の p を加える（2026-12-14追加）。"""
+    from scipy import stats
+    wide = complete.pivot_table(index="pid", columns=["condition", "target"], values="rel_error")
+    wide = wide.reindex(columns=pd.MultiIndex.from_product([CONDITIONS, DURATIONS]))
+    y = wide.to_numpy()  # 参加者 × (条件 × 提示時間)、条件が外側
+    a, b = len(CONDITIONS), len(DURATIONS)
+    ca, cb = _orthonormal_contrasts(a), _orthonormal_contrasts(b)
+    avg_b = np.kron(np.eye(a), np.ones((b, 1)) / b)  # 提示時間で平均 → 条件
+    avg_a = np.kron(np.ones((a, 1)) / a, np.eye(b))  # 条件で平均 → 提示時間
+    eps = {
+        "condition": _gg_epsilon(y @ avg_b, ca),
+        "target": _gg_epsilon(y @ avg_a, cb),
+        "condition:target": _gg_epsilon(y, np.kron(ca, cb)),
+    }
+    table = table.copy()
+    table["GG epsilon"] = [eps[k] for k in table.index]
+    table["Pr > F (GG)"] = [
+        float(stats.f.sf(row["F Value"], row["Num DF"] * e, row["Den DF"] * e))
+        for (_, row), e in zip(table.iterrows(), table["GG epsilon"])
+    ]
+    return table
 
 
 def saq_moderation(trials, completed, col, label):
