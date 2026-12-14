@@ -66,20 +66,38 @@ def arrow(ax, x1, y1, x2, y2, text=None, dy=0.12):
 
 # ---------------------------------------------------------------- 第2章
 def fig2_1_pacemaker():
-    """ペースメーカーが速まったとき、同じ時間でパルスが多くたまることを示す図"""
-    fig, ax = plt.subplots(figsize=(7.4, 2.9))
-    ax.set_xlim(0, 11.3); ax.set_ylim(0, 4.0); ax.axis("off")
-    x0, x1 = 3.0, 8.2
-    for y, n, label, col in [(3.3, 8, "通常", "#257de0"), (1.6, 12, "ペースメーカーが速い", "#f47230")]:
-        ax.text(2.8, y, label, ha="right", va="center", fontsize=9, color=INK)
-        ax.plot([x0, x1], [y, y], color=INK2, lw=1)
-        xs = np.linspace(x0 + 0.2, x1 - 0.2, n)
-        ax.vlines(xs, y - 0.28, y + 0.28, color=col, lw=2.2)
-        ax.text(8.5, y, f"パルス {n}個", va="center", fontsize=9, color=INK)
-    ax.text(10.1, 3.3, "→ 4秒と感じる", va="center", fontsize=9, color=INK)
-    ax.text(10.1, 1.6, "→ 4秒より\n　長く感じる", va="center", fontsize=9, color=INK)
-    ax.annotate("", xy=(x0, 0.75), xytext=(x1, 0.75), arrowprops=dict(arrowstyle="<->", color=INK2, lw=1))
-    ax.text((x0 + x1) / 2, 0.45, "実際の時間はどちらも同じ（例：4秒）", ha="center", va="top", fontsize=8.5, color=INK2)
+    """パルスが注意のゲートを通って蓄積器にたまる様子（通常・覚醒・注意がそれる）"""
+    fig, ax = plt.subplots(figsize=(7.6, 4.6))
+    ax.set_xlim(0, 12); ax.set_ylim(-0.3, 6.6); ax.axis("off")
+    x0, x1, gx, jx, jw, jh = 2.9, 6.3, 6.75, 7.6, 1.0, 1.15
+    ax.text((x0 + x1) / 2, 6.45, "ペースメーカーが出すパルス", ha="center", fontsize=8.5, color=INK2)
+    ax.text(gx, 6.45, "注意の\nゲート", ha="center", va="center", fontsize=8.5, color=INK2, linespacing=1.1)
+    ax.text(jx + jw / 2, 6.45, "蓄積器", ha="center", fontsize=8.5, color=INK2)
+    rows = [(5.0, "通常", 8, set(), 0.75, "#257de0", "→ 4秒と感じる"),
+            (3.1, "覚醒で\nペースメーカーが速い", 12, set(), 0.75, "#f47230", "→ 長く感じる\n　（長く再生）"),
+            (1.2, "時間から\n注意がそれる", 8, {1, 3, 6}, 0.22, "#00b894", "→ 短く感じる\n　（短く再生）")]
+    for y, lab, n, lost, gap, col, res in rows:
+        ax.text(2.65, y, lab, ha="right", va="center", fontsize=8.5, color=INK, linespacing=1.3)
+        ax.plot([x0, x1], [y, y], color=INK2, lw=0.8)
+        for k, xx in enumerate(np.linspace(x0 + 0.15, x1 - 0.25, n)):
+            if k in lost:
+                ax.vlines(xx, y - 0.25, y + 0.25, color="#c8c8c8", lw=2.2)
+                ax.text(xx, y + 0.42, "×", ha="center", va="center", fontsize=8, color="#999999")
+            else:
+                ax.vlines(xx, y - 0.25, y + 0.25, color=col, lw=2.2)
+        # ゲート（上下の板のすきま＝開き具合）
+        for sgn in (1, -1):
+            ax.add_patch(Rectangle((gx - 0.09, y + sgn * gap / 2 if sgn > 0 else y - 0.75), 0.18, 0.75 - gap / 2,
+                                   fc="#555555", ec="none"))
+        arrow(ax, gx + 0.15, y, jx - 0.05, y)
+        # 蓄積器（たまった数を高さで）
+        cnt = n - len(lost)
+        ax.add_patch(Rectangle((jx, y - jh / 2), jw, jh, fc="white", ec=INK2, lw=1))
+        ax.add_patch(Rectangle((jx, y - jh / 2), jw, jh * cnt / 12, fc=col, ec="none", alpha=0.85))
+        ax.text(jx + jw + 0.15, y, f"{cnt}個", va="center", fontsize=8.5, color=INK)
+        ax.text(jx + jw + 0.85, y, res, va="center", fontsize=8.5, color=INK, linespacing=1.3)
+    ax.text(x0, 0.05, "灰色（×）：ゲートが狭く、通れなかったパルス", fontsize=8, color=INK2, va="center")
+    ax.text(x0, -0.25, "実際の時間はどれも同じ（例：4秒）。パルスの数は説明のための例", fontsize=8, color=INK2, va="center")
     fig.savefig(OUT / "fig2_1_pacemaker.png"); plt.close(fig)
 
 
