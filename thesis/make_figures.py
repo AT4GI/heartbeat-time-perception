@@ -66,20 +66,46 @@ def arrow(ax, x1, y1, x2, y2, text=None, dy=0.12):
 
 # ---------------------------------------------------------------- 第2章
 def fig2_1_pacemaker():
-    """ペースメーカーが速まったとき、同じ時間でパルスが多くたまることを示す図"""
-    fig, ax = plt.subplots(figsize=(7.4, 2.9))
-    ax.set_xlim(0, 11.3); ax.set_ylim(0, 4.0); ax.axis("off")
-    x0, x1 = 3.0, 8.2
-    for y, n, label, col in [(3.3, 8, "通常", "#257de0"), (1.6, 12, "ペースメーカーが速い", "#f47230")]:
-        ax.text(2.8, y, label, ha="right", va="center", fontsize=9, color=INK)
+    """内部時計モデルの仕組み（a）と、覚醒・注意によるパルス数の変化（b）"""
+    fig = plt.figure(figsize=(7.6, 6.2))
+    # (a) 仕組み
+    ax = fig.add_axes([0, 0.60, 1, 0.40]); ax.set_xlim(0, 12); ax.set_ylim(0, 4.2); ax.axis("off")
+    ax.text(0.05, 4.0, "(a) 仕組み", fontsize=10, fontweight="bold", color=INK, va="top")
+    bw, bh, by = 2.35, 1.25, 1.55
+    xs = [0.25, 3.25, 6.25, 9.25]
+    labels = ["ペースメーカー\n一定の間隔で\nパルスを出す", "注意のゲート\n時間に注意を向けるほど\n多くのパルスを通す",
+              "蓄積器\nパルスをためる", "判断\nたまった数が多いほど\n長いと判断する"]
+    for x, t in zip(xs, labels):
+        box(ax, x, by, bw, bh, t, fs=8.5)
+    for i in range(3):
+        arrow(ax, xs[i] + bw + 0.05, by + bh / 2, xs[i + 1] - 0.05, by + bh / 2)
+    for x, t, col in [(xs[0], "覚醒が高まると\n速くなる", "#f47230"), (xs[1], "時間から注意がそれると\n通るパルスが減る", "#00b894")]:
+        ax.annotate("", xy=(x + bw / 2, by + bh + 0.05), xytext=(x + bw / 2, by + bh + 0.75),
+                    arrowprops=dict(arrowstyle="-|>", color=col, lw=1.4))
+        ax.text(x + bw / 2 + 0.12, by + bh + 0.42, t, fontsize=8, color=col, va="center", ha="left")
+    ax.text(6, 0.85, "時間再生課題では、提示された時間を覚える間にパルスをため、その数を手がかりに同じ長さを再現する",
+            ha="center", va="center", fontsize=8, color=INK2)
+
+    # (b) パルスの数
+    ax = fig.add_axes([0, 0, 1, 0.58]); ax.set_xlim(0, 12); ax.set_ylim(0, 5.6); ax.axis("off")
+    ax.text(0.05, 5.5, "(b) 同じ4秒の間に蓄積器にたまるパルス（数は説明のための例）", fontsize=10, fontweight="bold", color=INK, va="top")
+    x0, x1 = 3.4, 8.2
+    rows = [(4.3, "通常", 8, None, "#257de0", "パルス 8個", "→ 4秒と感じる"),
+            (2.85, "覚醒で\nペースメーカーが速い", 12, None, "#f47230", "パルス 12個", "→ 長く感じる\n　（長く再生）"),
+            (1.4, "時間から\n注意がそれる", 8, {1, 3, 6}, "#00b894", "パルス 5個", "→ 短く感じる\n　（短く再生）")]
+    for y, lab, n, lost, col, cnt, res in rows:
+        ax.text(3.15, y, lab, ha="right", va="center", fontsize=8.5, color=INK, linespacing=1.3)
         ax.plot([x0, x1], [y, y], color=INK2, lw=1)
-        xs = np.linspace(x0 + 0.2, x1 - 0.2, n)
-        ax.vlines(xs, y - 0.28, y + 0.28, color=col, lw=2.2)
-        ax.text(8.5, y, f"パルス {n}個", va="center", fontsize=9, color=INK)
-    ax.text(10.1, 3.3, "→ 4秒と感じる", va="center", fontsize=9, color=INK)
-    ax.text(10.1, 1.6, "→ 4秒より\n　長く感じる", va="center", fontsize=9, color=INK)
-    ax.annotate("", xy=(x0, 0.75), xytext=(x1, 0.75), arrowprops=dict(arrowstyle="<->", color=INK2, lw=1))
-    ax.text((x0 + x1) / 2, 0.45, "実際の時間はどちらも同じ（例：4秒）", ha="center", va="top", fontsize=8.5, color=INK2)
+        for k, xx in enumerate(np.linspace(x0 + 0.2, x1 - 0.2, n)):
+            if lost and k in lost:
+                ax.vlines(xx, y - 0.28, y + 0.28, color="#c8c8c8", lw=2.2, linestyles=(0, (1.5, 1.5)))
+            else:
+                ax.vlines(xx, y - 0.28, y + 0.28, color=col, lw=2.2)
+        ax.text(8.45, y, cnt, va="center", fontsize=8.5, color=INK)
+        ax.text(9.75, y, res, va="center", fontsize=8.5, color=INK, linespacing=1.3)
+    ax.text(x0, 0.75, "灰色の点線：ゲートを通らず、たまらなかったパルス", fontsize=8, color=INK2, va="center")
+    ax.annotate("", xy=(x0, 0.3), xytext=(x1, 0.3), arrowprops=dict(arrowstyle="<->", color=INK2, lw=1))
+    ax.text((x0 + x1) / 2, 0.12, "実際の時間はどれも同じ（例：4秒）", ha="center", va="top", fontsize=8, color=INK2)
     fig.savefig(OUT / "fig2_1_pacemaker.png"); plt.close(fig)
 
 
