@@ -163,46 +163,43 @@ def cell_means(trials):
     return cell
 
 
-def fig4_reproduced(trials):
-    """提示時間ごとの再生時間（参加者ごとの平均と、参加者平均±SE）（2026-12-15追加）"""
-    cell = trials.groupby(["pid", "target", "condition"])["reproduced"].mean().reset_index()
-    pt = cell.groupby(["pid", "target"])["reproduced"].mean().unstack()
-    fig, ax = plt.subplots(figsize=(4.6, 3.8))
-    ax.plot([2.5, 13.5], [2.5, 13.5], color=INK2, lw=1, ls="--", zorder=1, label="提示時間と同じ長さ")
-    for i, (_, row) in enumerate(pt.iterrows()):
-        ax.plot(pt.columns, row.values, color="#b9b9b9", lw=0.7, marker="o", ms=3.5, mec="white", mew=0.4, zorder=2,
-                label="参加者ごとの平均" if i == 0 else None)
-    m, se = pt.mean(), pt.sem()
-    ax.errorbar(pt.columns + 0.25, m, yerr=se, color="#1b64be", marker="o", ms=7, capsize=4, lw=2, zorder=3,
-                label="参加者平均±標準誤差")
-    for x, v in zip(pt.columns, m):
-        ax.text(x + 0.6, v, f"{v + 1e-9:.2f}秒", va="center", fontsize=8.5, color=INK, zorder=4,
-                bbox=dict(fc="white", ec="none", pad=1))
-    ax.legend(frameon=False, loc="upper left", fontsize=8.5)
-    ax.set_xticks([4, 8, 12]); ax.set_xticklabels(["4秒", "8秒", "12秒"])
-    ax.set_yticks([2, 4, 6, 8, 10, 12, 14])
-    ax.set_xlim(2.5, 14.2); ax.set_ylim(1.5, 15)
-    ax.set_xlabel("提示時間"); ax.set_ylabel("再生時間（秒）")
-    ax.yaxis.grid(True, color=GRID, lw=0.8); ax.set_axisbelow(True)
-    fig.savefig(OUT / "fig4_reproduced.png"); plt.close(fig)
-
-
 def fig4_2_condition_duration(trials):
-    """条件×提示時間の相対誤差（参加者平均±SE）"""
+    """(a) 提示時間ごとの再生時間、(b) 振動条件×提示時間の相対誤差（2026-12-15に2枚組へ変更）"""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.6, 3.6), gridspec_kw=dict(width_ratios=[1, 1.35], wspace=0.34))
+    # (a) 参加者ごとの平均（点）と参加者平均±SE。破線は提示時間と同じ長さ
+    pt = (trials.groupby(["pid", "target", "condition"])["reproduced"].mean()
+          .groupby(["pid", "target"]).mean().unstack())
+    a.plot([2.5, 13.5], [2.5, 13.5], color=INK2, lw=1, ls="--", label="提示時間と同じ長さ")
+    rng = np.random.default_rng(3)
+    for x in pt.columns:
+        a.scatter(x - 0.35 + rng.uniform(-0.15, 0.15, len(pt)), pt[x], s=12, color="#b9b9b9", edgecolor="white",
+                  lw=0.4, zorder=2, label="参加者ごとの平均" if x == pt.columns[0] else None)
+    m, se = pt.mean(), pt.sem()
+    a.errorbar(pt.columns + 0.25, m, yerr=se, color="#1b64be", marker="o", ms=6, capsize=3, lw=2, zorder=3,
+               label="参加者平均±標準誤差")
+    for x, v in zip(pt.columns, m):
+        a.text(x + 0.6, v, f"{v:.2f}秒", va="center", fontsize=8, color=INK, zorder=4,
+               bbox=dict(fc="white", ec="none", pad=1))
+    a.set_xticks([4, 8, 12]); a.set_xticklabels(["4秒", "8秒", "12秒"])
+    a.set_xlim(2.5, 14.8); a.set_ylim(1.5, 15)
+    a.set_xlabel("提示時間"); a.set_ylabel("再生時間（秒）")
+    a.yaxis.grid(True, color=GRID, lw=0.8); a.set_axisbelow(True)
+    a.legend(frameon=False, loc="upper left", fontsize=7.5)
+    a.set_title("(a) 再生時間", loc="left", fontsize=10)
+    # (b) 振動条件×提示時間の相対誤差（参加者平均±SE）
     cell = cell_means(trials)
-    fig, ax = plt.subplots(figsize=(6.0, 3.8))
     offsets = {c: o for c, o in zip(CONDS, [-0.36, -0.12, 0.12, 0.36])}
     for c in CONDS:
         g = cell[cell.condition == c].groupby("target")["rel_error"]
-        m, se = g.mean() * 100, g.sem() * 100
-        x = m.index + offsets[c]
-        ax.errorbar(x, m, yerr=se, color=COLOR[c], marker=MARKER[c], ms=7, lw=2, ls=LINESTYLE[c],
-                    capsize=3, elinewidth=1.2, mec="white", mew=1, label=LABEL[c])
-    ax.axhline(0, color=INK2, lw=0.8)
-    ax.set_xticks([4, 8, 12]); ax.set_xticklabels(["4秒", "8秒", "12秒"])
-    ax.set_xlabel("提示時間"); ax.set_ylabel("相対誤差（%）")
-    ax.yaxis.grid(True, color=GRID, lw=0.8); ax.set_axisbelow(True)
-    ax.legend(frameon=False, ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.12), fontsize=9)
+        mm, ss = g.mean() * 100, g.sem() * 100
+        b.errorbar(mm.index + offsets[c], mm, yerr=ss, color=COLOR[c], marker=MARKER[c], ms=6, lw=2, ls=LINESTYLE[c],
+                   capsize=3, elinewidth=1.2, mec="white", mew=1, label=LABEL[c])
+    b.axhline(0, color=INK2, lw=0.8)
+    b.set_xticks([4, 8, 12]); b.set_xticklabels(["4秒", "8秒", "12秒"])
+    b.set_xlabel("提示時間"); b.set_ylabel("相対誤差（%）")
+    b.yaxis.grid(True, color=GRID, lw=0.8); b.set_axisbelow(True)
+    b.legend(frameon=False, ncol=2, loc="lower left", fontsize=7.5)
+    b.set_title("(b) 振動条件ごとの相対誤差", loc="left", fontsize=10)
     fig.savefig(OUT / "fig4_2_condition_duration.png"); plt.close(fig)
 
 
@@ -261,7 +258,6 @@ def main():
     participants, _, ratings = analyze.build_dataset(analyze.DEFAULT_DATA_DIR, False, 0)
     completed = participants[participants["completed"]]
     ratings = ratings[ratings["pid"].isin(completed["pid"]) & ratings["condition"].isin(CONDS[:3])]
-    fig4_reproduced(trials)
     fig4_2_condition_duration(trials)
     fig4_3_contrasts(trials)
     fig4_1_ratings(ratings)
