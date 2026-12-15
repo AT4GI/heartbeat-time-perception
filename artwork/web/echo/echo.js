@@ -1,9 +1,11 @@
 // 作品3「時間の残響」（仮題）
 // 心拍のテンポで鳴るアンビエント音楽の中で、実験と同じ時間再生課題を何回か行う。
 //   ・図形が見えていた長さを覚え、消えたら同じ長さだと思うだけスペースを押し続ける
-//   ・覚える図形は、1回目は実験と同じ白丸。1回終えるごとに、そのまわりに細い線の層（年輪）が1つ重なる（それまでの層は残る）
-//   ・層は、その回の時間でできている：線の本数＝本来の長さ、層の幅＝再現した長さ、線の揺らぎ＝ずれ
-//     長く感じた回はゆったり大きく波打って広がり、短く感じた回は細かく詰まって震える。ずれがなければ、きれいな同心円
+//   ・覚える図形は、1回目は実験と同じ白丸。白丸を神経細胞の本体に見立て、1回終えるごとに枝が1本伸びる（それまでの枝は残る）
+//   ・枝は、その回の心拍でできている：枝の上の点＝見えていた間の心拍の数、枝の長さ＝押していた間の心拍の数
+//     長く再現した回は点の列を越えて伸び、先が分かれる。短く再現した回は点の列まで届かない
+//   ・拍ごとに、白丸から光の点が枝に沿って流れる（心拍＝脳へのパルス、という見立て）
+//   ・?rings で前の「線の年輪」に戻せる
 //   ・ずれ（再現した長さ÷本来の長さ）は音楽のリバーブの深さにもなり、1回ごとにフレーズが1つ重なる
 //   ・課題の合間は、それまでの図形がうっすら残る
 //   ・終わると、図形の移り変わり・ずれ・心拍のグラフを見せ、できた曲を保存できる
@@ -11,8 +13,9 @@
 //
 // URL オプション
 //   simulate          センサーなし（模擬心拍）
-//   trials=6          課題の回数（4・8・12秒を順番を混ぜて2回ずつ）
-//   targets=4,8,12    覚える長さ（秒）
+//   trials=6          課題の回数（4・6・8秒を順番を混ぜて2回ずつ）
+//   targets=4,6,8     覚える長さ（秒）
+//   rings             図形を前の「線の年輪」にする
 //   intro=4           はじめに音楽だけ流す小節数
 //   vib               準備の画面で「胸の振動」をはじめから選んでおく
 //   nolog  info       記録なし／数値を表示した状態で開く
@@ -26,7 +29,7 @@ import { Ambient } from './music.js';
 const P = params();
 const SIMULATE = P.has('simulate');
 const NOLOG = P.has('nolog');
-const TARGETS = P.str('targets', '4,8,12').split(',').map(Number).filter((x) => x > 0);
+const TARGETS = P.str('targets', '4,6,8').split(',').map(Number).filter((x) => x > 0);
 const N_TRIALS = P.num('trials', 6);
 const INTRO_BARS = P.num('intro', 4);
 const AUTOSTART = P.has('autostart') && SIMULATE;
@@ -52,16 +55,107 @@ const synth = new HeartbeatSynth();
 let showInfo = P.has('info');
 if (showInfo) $('info').style.display = 'block';
 
-// ------------------------------------------------------------ 図形（線の年輪）
-// 図形は { bands: [層, …] }。中心にはいつも、実験と同じ白丸（半径 1）がある。
-// 層は、細い閉じた線の集まり。線の位置は、最初の白丸の半径を 1 とした値で持つ（Path2D で一度だけ作る）
-const FIRST = () => ({ bands: [] });
-const copyEls = (c) => ({ bands: c.bands.slice() });
+// ------------------------------------------------------------ 図形
+// 図形は { branches: [枝, …], bands: [層, …] }。中心にはいつも、実験と同じ白丸（半径 1）がある。
+// ふだんは「神経細胞」：白丸を細胞の本体として、1回ごとに枝が1本伸びる（?rings で前の「線の年輪」）
+//   ・枝の上の点＝形が見えていた間の心拍の数（1拍＝1点）
+//   ・枝の長さ＝スペースを押していた間の心拍の数（1拍＝1歩）
+//   ・押していた間の心拍の方が多い（長く再現した）→ 枝は点の列を越えて伸び、先が分かれる
+//     少ない（短く再現した）→ 枝は点の列まで届かずに止まる（届かなかった点は、白抜きで残る）
+const RINGS = P.has('rings');
+const STEP = 0.36;        // 1拍で伸びる長さ（白丸の半径＝1）
+const FIRST = () => ({ bands: [], branches: [] });
+const copyEls = (c) => ({ bands: c.bands.slice(), branches: c.branches.slice() });
 
 function rng(seed) {   // 決まった並びの乱数（同じ回は同じ線になるように）
   return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+
+// ---- 神経細胞の枝
+// 中心線（ゆるく曲がる）を細かい点の列で持つ。start＝出発点、heading＝向き、len＝長さ
+function wander(R, start, heading, len, bend) {
+  const pts = [start], ds = 0.04, p1 = R() * 6.28, p2 = R() * 6.28;
+  let [x, y] = start, h = heading;
+  for (let d = ds; d <= len + 1e-6; d += ds) {
+    h = heading + bend * (0.6 * Math.sin(d * 1.3 + p1) + 0.4 * Math.sin(d * 3.1 + p2));
+    x += Math.cos(h) * ds; y += Math.sin(h) * ds;
+    pts.push([x, y]);
+  }
+  return pts;
+}
+const at = (pts, d) => pts[clamp(Math.round(d / 0.04), 0, pts.length - 1)];
+function makeBranch(angle, showBeats, holdBeats, seed) {
+  const R = rng(seed);
+  const L = Math.max(0.15, holdBeats * STEP), Ld = showBeats * STEP;
+  const spine = wander(R, [Math.cos(angle), Math.sin(angle)], angle, Math.max(L, Ld) + STEP, 0.22);
+  const dots = [];
+  for (let k = 1; k <= Math.floor(showBeats + 1e-6); k++) dots.push(k * STEP);
+  const twigs = [];
+  // 枝の途中の小さなとげ（見た目のため。数は決まった乱数）
+  const nSpine = 1 + Math.floor(R() * 3);
+  for (let i = 0; i < nSpine; i++) {
+    const d = L * (0.25 + 0.6 * R());
+    const [px, py] = at(spine, d), [qx, qy] = at(spine, d + 0.04);
+    const h = Math.atan2(qy - py, qx - px) + (R() < 0.5 ? -1 : 1) * (0.5 + 0.5 * R());
+    twigs.push({ from: d, pts: wander(R, [px, py], h, 0.12 + 0.18 * R(), 0.3), w: 0.35, late: false });
+  }
+  // 長く再現した分だけ、先が分かれる（1拍多いごとに1本、最大6本）
+  const extra = holdBeats - showBeats;
+  if (extra > 0.5) {
+    const n = Math.min(6, Math.round(extra) + 1), [tx, ty] = at(spine, L), [ux, uy] = at(spine, L - 0.04);
+    const h0 = Math.atan2(ty - uy, tx - ux);
+    for (let i = 0; i < n; i++) {
+      const h = h0 + (n === 1 ? 0 : (i / (n - 1) - 0.5) * Math.min(2.2, 0.55 * n)) + (R() - 0.5) * 0.2;
+      const tw = wander(R, [tx, ty], h, 0.25 + 0.35 * R() + 0.06 * extra, 0.35);
+      twigs.push({ from: L, pts: tw, w: 0.55, late: true });
+      if (R() < 0.6) {   // 先のさらに先も少し分かれる
+        const [ex, ey] = tw[Math.floor(tw.length * 0.6)];
+        twigs.push({ from: L, pts: wander(R, [ex, ey], h + (R() < 0.5 ? -0.6 : 0.6), 0.12 + 0.15 * R(), 0.3), w: 0.3, late: true });
+      }
+    }
+  }
+  let reach = Math.max(L, Ld);
+  for (const tw of twigs) for (const [x, y] of tw.pts) reach = Math.max(reach, Math.hypot(x, y) - 1);
+  return { angle, spine, L, dots, twigs, showBeats, holdBeats, reach: reach + 1, born: performance.now() };
+}
+// 枝を描く。p＝伸び具合（0〜1、枝の先の分かれは p が 1 になってから）
+function strokeBranch(g, br, U, alpha, el) {
+  const grow = clamp(el / 2.6, 0, 1), late = clamp((el - 2.6) / 0.9, 0, 1);
+  const upto = br.L * grow, n = Math.max(1, Math.round(upto / 0.04));
+  // 根もとは太く、先は細く（短い線を少しずつ細くしながらつなぐ）
+  g.globalAlpha = alpha * 0.85;
+  const SEG = 6;
+  for (let i = 0; i < n; i += SEG) {
+    const j = Math.min(n, i + SEG), f = i / Math.max(1, br.L / 0.04);
+    g.lineWidth = Math.max(1.1 / U, lerp(0.075, 0.018, f));
+    g.beginPath(); g.moveTo(...br.spine[i]);
+    for (let k = i + 1; k <= j; k++) g.lineTo(...br.spine[k]);
+    g.stroke();
+  }
+  for (const tw of br.twigs) {
+    const q = tw.late ? late : clamp((upto - tw.from) / 0.3, 0, 1);
+    if (q <= 0) continue;
+    const m = Math.max(1, Math.round((tw.pts.length - 1) * q));
+    g.lineWidth = Math.max(1 / U, 0.022 * tw.w);
+    g.beginPath(); g.moveTo(...tw.pts[0]);
+    for (let k = 1; k <= m; k++) g.lineTo(...tw.pts[k]);
+    g.stroke();
+  }
+  // 点＝見えていた間の心拍。枝が届いた点は塗り、届かなかった点は白抜き
+  for (const d of br.dots) {
+    const [x, y] = at(br.spine, d);
+    const reached = d <= br.L + 1e-6;
+    if (reached && d > upto) continue;
+    if (!reached && grow < 1) continue;
+    g.globalAlpha = alpha * (reached ? 1 : 0.75);
+    g.beginPath(); g.arc(x, y, 0.055, 0, Math.PI * 2);
+    if (reached) g.fill(); else { g.lineWidth = 1.2 / U; g.stroke(); }
+  }
+  g.globalAlpha = alpha;
+}
+
+// ---- 線の年輪（?rings）
 // 1回の結果から層を作る：線の本数＝本来の長さ、層の幅＝再現した長さ、揺らぎ＝ずれ
 function makeBand(inner, target, reproduced, seed) {
   const ratio = reproduced / target, lean = clamp((ratio - 1) / 0.2, -1, 1);   // +1＝長く感じた、−1＝短く感じた
@@ -84,23 +178,42 @@ function makeBand(inner, target, reproduced, seed) {
   }
   return { lines, inner, outer: inner + gap + width + big + small, ratio, born: performance.now() };
 }
-function applyResult(c, ratio, target, reproduced, i) {
-  const inner = c.bands.length ? c.bands.at(-1).outer : 1;
-  c.bands = c.bands.concat([makeBand(inner, target, reproduced, 1000 + i * 7919 + Math.round(reproduced * 1000))]);
+
+// 1回の結果を図形に足す
+function applyResult(c, rec, i, angle) {
+  if (RINGS) {
+    const inner = c.bands.length ? c.bands.at(-1).outer : 1;
+    c.bands = c.bands.concat([makeBand(inner, rec.target, rec.reproduced, 1000 + i * 7919 + Math.round(rec.reproduced * 1000))]);
+  } else {
+    c.branches = c.branches.concat([makeBranch(angle, rec.showBeats, rec.holdBeats, 1000 + i * 7919 + Math.round(rec.reproduced * 1000))]);
+  }
 }
 // 画面に収まる大きさ（最初の白丸の半径を何ピクセルにするか）
 function unitFor(c, W, H) {
-  const outer = c.bands.length ? c.bands.at(-1).outer : 1;
+  let outer = c.bands.length ? c.bands.at(-1).outer : 1;
+  for (const br of c.branches) outer = Math.max(outer, br.reach);
   return Math.min(Math.min(W, H) * 0.13, (Math.min(W, H) * 0.46) / outer);
 }
-// 図形を描く。grow＝新しい層を線で描き足していくとき（時刻を渡す）
-function drawEls(g, cx, cy, U, c, alpha = 1, grow = null) {
+// 心拍のしるし：拍ごとに、白丸から光の点が枝に沿って外へ流れる
+function drawPulses(g, c, pulses, now, alpha) {
+  for (const pu of pulses) {
+    const k = (now - pu.t) / 1100;
+    if (k < 0 || k > 1) continue;
+    const br = c.branches.length ? c.branches[pu.which % c.branches.length] : null;
+    const d = k * (br ? br.L : 1.6);
+    const [x, y] = br ? at(br.spine, d) : [Math.cos(pu.angle) * (1 + d), Math.sin(pu.angle) * (1 + d)];
+    g.globalAlpha = alpha * (1 - k) * 0.9;
+    g.beginPath(); g.arc(x, y, 0.07, 0, Math.PI * 2); g.fill();
+  }
+}
+// 図形を描く。grow＝新しい部分を描き足していくとき（時刻を渡す）
+function drawEls(g, cx, cy, U, c, alpha = 1, grow = null, pulses = null) {
   g.save();
   g.translate(cx, cy); g.scale(U, U);
   g.globalAlpha = alpha;
   g.fillStyle = '#f2f2f2';
   g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#f2f2f2'; g.lineWidth = 1 / U; g.lineCap = 'round';
+  g.strokeStyle = '#f2f2f2'; g.lineWidth = 1 / U; g.lineCap = 'round'; g.lineJoin = 'round';
   for (const band of c.bands) {
     const el = grow === null ? Infinity : (grow - band.born) / 1000;
     band.lines.forEach((ln, j) => {
@@ -111,6 +224,9 @@ function drawEls(g, cx, cy, U, c, alpha = 1, grow = null) {
       g.stroke(ln.path);
     });
   }
+  g.setLineDash([]);
+  for (const br of c.branches) strokeBranch(g, br, U, alpha, grow === null ? Infinity : (grow - br.born) / 1000);
+  if (pulses && grow !== null) drawPulses(g, c, pulses, grow, alpha);
   g.restore();
 }
 
@@ -215,8 +331,14 @@ $('backBtn').onclick = () => { s.phase = 'setup'; $('end').classList.add('hidden
 function shuffled(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function makeTargets() {
   const out = [];
-  while (out.length < N_TRIALS) out.push(...shuffled(TARGETS));   // 4・8・12 を順番を混ぜてくり返す
+  while (out.length < N_TRIALS) out.push(...shuffled(TARGETS));   // 4・6・8 を順番を混ぜてくり返す
   return out.slice(0, N_TRIALS);
+}
+
+// 枝の向き：ほぼ等しい間隔で、順番は混ぜる
+function branchAngles(n) {
+  const off = Math.random() * Math.PI * 2, k = Math.max(n, 3);
+  return shuffled(Array.from({ length: n }, (_, i) => off + (i / k) * Math.PI * 2 + (Math.random() - 0.5) * 0.35));
 }
 
 let log = null;
@@ -227,7 +349,8 @@ async function begin() {
     phase: 'intro', playing: true, t0: performance.now(), t: 0, bar: 0,
     targets: makeTargets(), trial: -1, trials: [], els: FIRST(), shown: null,
     nextTrialBar: INTRO_BARS, endBar: null, tempo: hr.current(), depth: 0.5,
-    hist: [], lastHist: -1, song: null,
+    hist: [], lastHist: -1, song: null, pulses: [], afterT: null,
+    angles: branchAngles(N_TRIALS),
   });
   music.setBpm(s.tempo);
   music.setDepth(0.5, 0.01);
@@ -237,13 +360,19 @@ async function begin() {
   $('end').classList.add('hidden');
   document.body.classList.add('playing');
   log = NOLOG ? null : new CsvLog(`echo${SIMULATE ? '_simulate' : ''}`,
-    ['kind', 't_sec', 'bpm', 'tempo', 'sensor_receiving', 'trial', 'target_sec', 'shown_sec', 'reproduced_sec', 'ratio', 'reverb_depth']);
+    ['kind', 't_sec', 'bpm', 'tempo', 'sensor_receiving', 'trial', 'target_sec', 'shown_sec', 'reproduced_sec', 'ratio', 'reverb_depth',
+     'beats_shown', 'beats_held']);
 }
 
 // 拍ごとに呼ばれる（音楽の拍と同じ時刻）
 music.onBeat = (b, ms) => {
   if (!s.playing) return;
   if (useVib) synth.beat(synth.ctx.currentTime + 0.01);
+  // 拍ごとに、白丸から光の点を1つ流す（形が見えている間と、課題の合間だけ）
+  if (['show', 'intro', 'echo', 'outro'].includes(s.phase)) {
+    s.pulses.push({ t: performance.now(), which: b, angle: b * 2.39996 });
+    if (s.pulses.length > 12) s.pulses.shift();
+  }
   if (b % 4 !== 0) return;
   const bar = s.bar = b / 4;
   if ((s.phase === 'intro' || s.phase === 'echo') && bar >= s.nextTrialBar - 1) {
@@ -255,6 +384,7 @@ music.onBeat = (b, ms) => {
     s.showStart = performance.now();
     s.showFirstFrame = null;
     s.bpmDuring = [];
+    s.bpmHold = [];
     s.shown = copyEls(s.els);         // この回に覚える図形
   } else if (s.phase === 'outro' && bar >= s.endBar) {
     finish(false);
@@ -279,19 +409,23 @@ function holdEnd(ts) {
   const target = s.targets[s.trial], reproduced = (ts - s.holdStart) / 1000, ratio = reproduced / target;
   const depth = clamp(0.5 + (ratio - 1) * 2.5, 0, 1);
   const shown = s.showFirstFrame ? (s.showLastFrame - s.showFirstFrame) / 1000 : NaN;
-  const bpm = s.bpmDuring.length ? s.bpmDuring.reduce((a, x) => a + x, 0) / s.bpmDuring.length : hr.current();
-  const rec = { i: s.trial + 1, target, shown, reproduced, ratio, depth, bpm, els: s.shown,
+  const avg = (a) => (a.length ? a.reduce((p, x) => p + x, 0) / a.length : hr.current());
+  const bpm = avg(s.bpmDuring), bpmHold = avg(s.bpmHold);
+  // 心拍の数：見えていた間（本来の長さ×心拍）と、押していた間（再現した長さ×心拍）
+  const showBeats = (target * bpm) / 60, holdBeats = (reproduced * bpmHold) / 60;
+  const rec = { i: s.trial + 1, target, shown, reproduced, ratio, depth, bpm, bpmHold, showBeats, holdBeats, els: s.shown,
                 tShow: (s.showStart - s.t0) / 1000, tHold0: (s.holdStart - s.t0) / 1000, tHold1: (ts - s.t0) / 1000 };
   s.trials.push(rec);
   if (log) log.add(['trial', rec.tHold1.toFixed(2), bpm.toFixed(1), s.tempo.toFixed(1), '', rec.i, target, shown.toFixed(3),
-                    reproduced.toFixed(3), ratio.toFixed(4), depth.toFixed(3)]);
+                    reproduced.toFixed(3), ratio.toFixed(4), depth.toFixed(3),
+                    showBeats.toFixed(2), holdBeats.toFixed(2)]);
   // 響きと音楽を変え、その回の丸をずれに合わせて変える
   s.depth = depth;
   music.setDepth(depth, 4);
   music.addLayer(ratio, depth);
   music.bells = true;
   s.afterT = performance.now();
-  applyResult(s.els, ratio, target, reproduced, s.trial);
+  applyResult(s.els, rec, s.trial, s.angles[s.trial % s.angles.length]);
   rec.after = copyEls(s.els);
   // 次の課題は、2小節あけた後の、4小節の区切りから
   const nowBar = Math.floor(music.beat / 4);
@@ -345,14 +479,22 @@ function update(dt, now) {
     s.tempo += (bpm - s.tempo) * Math.min(1, dt / 3);   // 心拍の値は 1 BPM 刻みなので、なめらかにして追う
     music.setBpm(s.tempo);
     if (s.phase === 'show') s.bpmDuring.push(bpm);
+    if (s.phase === 'hold') s.bpmHold.push(bpm);
     if (s.t - s.lastHist >= 0.5) {
       s.lastHist = s.t;
       s.hist.push([s.t, bpm, hr.receiving()]);
-      if (log) log.add(['heart', s.t.toFixed(2), bpm.toFixed(1), s.tempo.toFixed(1), hr.receiving() ? 1 : 0, '', '', '', '', '', '']);
+      if (log) log.add(['heart', s.t.toFixed(2), bpm.toFixed(1), s.tempo.toFixed(1), hr.receiving() ? 1 : 0, '', '', '', '', '', '', '', '']);
     }
     if (s.phase === 'gap' && now >= s.gapEnd) startAsk();
     if (AUTORESPOND && s.phase === 'ask' && now - s.askStart > 700) holdStart(now);
     if (AUTORESPOND && s.phase === 'hold' && now - s.holdStart >= s.autoHold) holdEnd(now);
+  }
+  // 課題の合間は、左下にいまの心拍を出す（課題の間は消す）
+  const showBpm = s.playing && ['intro', 'echo', 'outro'].includes(s.phase);
+  $('bpm').classList.toggle('show', showBpm);
+  if (showBpm) {
+    $('bpmNum').textContent = Math.round(bpm);
+    $('bpmHeart').style.setProperty('--period', `${(60 / Math.max(30, s.tempo)).toFixed(2)}s`);
   }
   if (showInfo) {
     $('info').textContent = `心拍 ${bpm.toFixed(1)} BPM` + '\n' + `音楽のテンポ ${(s.tempo ?? bpm).toFixed(1)}` + '\n' +
@@ -382,7 +524,7 @@ function draw(now, dt) {
     }
     if (s.showFirstFrame === null) s.showFirstFrame = now;
     s.showLastFrame = now;
-    drawEls(sg, W / 2, H / 2, U, s.shown, 1);
+    drawEls(sg, W / 2, H / 2, U, s.shown, 1, now, RINGS ? null : s.pulses);
     return;
   }
   // うっすら残す（「fix」の1小節で消えていき、課題の間は消える）
@@ -391,7 +533,7 @@ function draw(now, dt) {
   if (faint < 0.005) return;
   // 再現が終わった直後は、新しい層を線で描き足しながら、少し明るく見せる
   const glowUp = s.afterT ? Math.max(0, 1 - (now - s.afterT) / 4000) : 0;
-  drawEls(sg, W / 2, H / 2, U, s.els, Math.min(1, faint + 0.6 * glowUp), now);
+  drawEls(sg, W / 2, H / 2, U, s.els, Math.min(1, faint + 0.6 * glowUp), now, RINGS ? null : s.pulses);
 }
 
 // ------------------------------------------------------------ おわりの画面
@@ -402,8 +544,10 @@ function showEnd(early) {
     // ずれが ±2.5% 未満なら「ほぼ同じ」とする
     const longer = T.filter((r) => r.ratio >= 1.025).length, shorter = T.filter((r) => r.ratio <= 0.975).length;
     const mean = T.reduce((a, r) => a + r.ratio, 0) / T.length;
+    const beatsShown = T.reduce((a, r) => a + r.showBeats, 0), beatsHeld = T.reduce((a, r) => a + r.holdBeats, 0);
     $('endLead').textContent = `${T.length}回のうち、長く再現した回 ${longer}・短く再現した回 ${shorter}・ほぼ同じ回 ${T.length - longer - shorter}。` +
-      `平均すると、本来の長さの ${Math.round(mean * 100)}% でした。${early ? '（途中でやめました）' : ''}`;
+      `平均すると、本来の長さの ${Math.round(mean * 100)}% でした。` +
+      `形が見えていた間に心臓は ${Math.round(beatsShown)} 回、スペースを押していた間に ${Math.round(beatsHeld)} 回打ちました。${early ? '（途中でやめました）' : ''}`;
   } else $('endLead').textContent = '課題を行う前に終わりました。';
   const box = $('shapes');
   box.innerHTML = '';
@@ -413,7 +557,8 @@ function showEnd(early) {
     drawEls(cv.getContext('2d'), 120, 120, unitFor(r.after, 240, 240) * 0.95, r.after);
     const pct = Math.round((r.ratio - 1) * 100);
     d.append(cv);
-    d.insertAdjacentHTML('beforeend', `<div>${r.target}秒 → ${f2(r.reproduced)}秒</div><div class="pct">${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%</div>`);
+    d.insertAdjacentHTML('beforeend', `<div>${r.target}秒 → ${f2(r.reproduced)}秒</div>` +
+      `<div class="pct">${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%・心拍 ${r.showBeats.toFixed(1)} → ${r.holdBeats.toFixed(1)} 回</div>`);
     box.append(d);
   }
   const fc = $('final'), dpr = Math.min(2, devicePixelRatio || 1);
@@ -448,7 +593,10 @@ function drawChart(hover) {
   const T = Math.max(1, h.at(-1)[0]);
   const vals = h.filter((r) => r[2]).map((r) => r[1]);
   if (!vals.length) return;
-  const lo = Math.floor(Math.min(...vals) - 3), hi = Math.ceil(Math.max(...vals) + 3);
+  const vmin = Math.min(...vals), vmax = Math.max(...vals), vavg = vals.reduce((a, x) => a + x, 0) / vals.length;
+  $('hrSum').innerHTML = `<b>${Math.round(vmin)}〜${Math.round(vmax)}</b> BPM　平均 <b>${Math.round(vavg)}</b> BPM` +
+    `　（はじめ ${Math.round(vals[0])} → おわり ${Math.round(vals.at(-1))}）`;
+  const lo = Math.floor(vmin - 3), hi = Math.ceil(vmax + 3);
   const m = { l: 44, r: 16, t: 22, b: 28 };
   const X = (t) => m.l + (t / T) * (W - m.l - m.r), Y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
   geom = { X, Y, T, m, W, H };
@@ -468,10 +616,28 @@ function drawChart(hover) {
   g.textAlign = 'center';
   const ts = T > 120 ? 30 : T > 40 ? 10 : 5;
   for (let t = 0; t <= T + 0.01; t += ts) g.fillText(`${t}秒`, X(t), H - 8);
-  g.strokeStyle = '#d18f22'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
-  let pen = false;
-  for (const r of h) { if (!r[2]) { pen = false; continue; } pen ? g.lineTo(X(r[0]), Y(r[1])) : g.moveTo(X(r[0]), Y(r[1])); pen = true; }
-  g.stroke();
+  // 心拍の線（下をうっすら塗って、上がり下がりを見やすく）
+  const grad = g.createLinearGradient(0, m.t, 0, H - m.b);
+  grad.addColorStop(0, 'rgba(209,143,34,0.28)'); grad.addColorStop(1, 'rgba(209,143,34,0)');
+  let seg = [];
+  const flush = () => {
+    if (seg.length > 1) {
+      g.fillStyle = grad; g.beginPath(); g.moveTo(X(seg[0][0]), H - m.b);
+      for (const r of seg) g.lineTo(X(r[0]), Y(r[1]));
+      g.lineTo(X(seg.at(-1)[0]), H - m.b); g.closePath(); g.fill();
+      g.strokeStyle = '#e0a03a'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath();
+      seg.forEach((r, i) => (i ? g.lineTo(X(r[0]), Y(r[1])) : g.moveTo(X(r[0]), Y(r[1]))));
+      g.stroke();
+    }
+    seg = [];
+  };
+  for (const r of h) { if (!r[2]) flush(); else seg.push(r); }
+  flush();
+  // いちばん高いところと低いところに印
+  const hiR = h.filter((r) => r[2]).reduce((a, r) => (r[1] > a[1] ? r : a)), loR = h.filter((r) => r[2]).reduce((a, r) => (r[1] < a[1] ? r : a));
+  g.fillStyle = '#e9e9ea'; g.textAlign = 'center';
+  g.fillText(`${Math.round(hiR[1])}`, X(hiR[0]), Y(hiR[1]) - 8);
+  g.fillText(`${Math.round(loR[1])}`, X(loR[0]), Y(loR[1]) + 16);
   if (hover) {
     g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(X(hover[0]) + 0.5, m.t); g.lineTo(X(hover[0]) + 0.5, H - m.b); g.stroke();
@@ -494,6 +660,6 @@ $('chart').addEventListener('pointermove', (e) => {
 $('chart').addEventListener('pointerleave', () => { $('tip').hidden = true; drawChart(); });
 addEventListener('resize', () => { if (s.phase === 'done') drawChart(); });
 
-if (P.has('debug')) window.__echo = { s, music, hr, FIRST, applyResult, drawEls, unitFor };
+if (P.has('debug')) window.__echo = { s, music, hr, FIRST, applyResult, drawEls, unitFor, frame };
 if (AUTOSTART) begin();
 requestAnimationFrame(frame);

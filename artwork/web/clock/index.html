@@ -5,30 +5,161 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>時間知覚の揺らぎ</title>
 <style>
+  :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #121417; }
-  body { cursor: none; user-select: none; -webkit-user-select: none;
-         font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #f5f5f5; }
+  body { user-select: none; -webkit-user-select: none; color: #f5f5f5;
+         font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body.playing { cursor: none; }
   #bg { position: fixed; inset: 0; transition: none; }
   #vignette { position: fixed; inset: 0; pointer-events: none;
               background: radial-gradient(ellipse at 50% 45%, rgba(255,255,255,0.05) 0%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.35) 100%); }
   .num { position: fixed; left: 0; right: 0; text-align: center; font-variant-numeric: tabular-nums;
-         letter-spacing: -0.02em; white-space: nowrap; }
+         letter-spacing: -0.02em; white-space: nowrap; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
   #felt { top: 46vh; transform: translateY(-50%); font-size: 22vh; font-weight: 200; }
   #real { top: 66vh; transform: translateY(-50%); font-size: 6vh; font-weight: 300; opacity: 0.72; }
+  .cap { position: fixed; left: 0; right: 0; text-align: center; font-size: 15px; letter-spacing: 0.1em; opacity: 0.55; }
+  #feltCap { top: calc(46vh - 13.5vh); }
+  #realCap { top: calc(66vh + 3.5vh); }
+  /* 左の目盛り：上＝振動が速い、真ん中＝本来の心拍、下＝遅い */
+  #scale { position: fixed; left: 4vw; top: 10vh; height: 80vh; width: 2px; background: rgba(255,255,255,0.18); }
+  #scale i { position: absolute; left: -6px; width: 14px; height: 2px; background: rgba(255,255,255,0.45); }
+  .lab { position: fixed; left: calc(4vw + 18px); transform: translateY(-50%); font-size: 14px; line-height: 1.35;
+         color: rgba(255,255,255,0.6); white-space: nowrap; }
+  .lab b { color: rgba(255,255,255,0.9); font-weight: 500; }
   #dot { position: fixed; left: 0; top: 0; width: 3.6vh; height: 3.6vh; margin: -1.8vh 0 0 -1.8vh; border-radius: 50%;
          background: #f5f5f5; box-shadow: 0 0 2.4vh rgba(255,255,255,0.25); visibility: hidden; will-change: transform; }
+  #aim { position: fixed; left: 0; top: 0; width: 5.2vh; height: 5.2vh; margin: -2.6vh 0 0 -2.6vh; border-radius: 50%;
+         border: 1.5px solid rgba(255,255,255,0.55); visibility: hidden; will-change: transform; box-sizing: border-box; }
+  #vibNow { position: fixed; right: 4vw; bottom: 4vh; text-align: right; font-size: 15px; line-height: 1.6;
+            color: rgba(255,255,255,0.7); font-variant-numeric: tabular-nums; }
+  #vibNow b { font-size: 22px; font-weight: 400; color: #fff; }
   #status { position: fixed; left: 1.2em; bottom: 1em; font-size: 13px; opacity: 0; transition: opacity 1.2s;
             pointer-events: none; color: rgba(255,255,255,0.75); }
   #status.show { opacity: 1; transition: opacity 0.2s; }
+  #ready { position: fixed; left: 0; right: 0; bottom: 14vh; text-align: center; font-size: 18px; opacity: 0.85; }
+
+  /* 準備の画面・おわりの画面（作品2・3と同じ形） */
+  .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: #121417; transition: opacity 1s;
+             overflow-y: auto; z-index: 5; }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+  .panel { width: min(640px, 92vw); padding: 5vh 0; }
+  h1 { font-weight: 300; font-size: 28px; margin: 0 0 6px; letter-spacing: 0.02em; }
+  .lead { color: #9a9ca3; font-size: 14px; margin: 0 0 18px; line-height: 1.8; }
+  .how { margin: 0 0 22px; padding: 14px 20px; border-radius: 12px; background: #171a1e; border: 1px solid #2a2d33;
+         font-size: 14px; line-height: 1.8; color: #cfd0d4; }
+  .how ul { margin: 6px 0 0; padding-left: 1.3em; }
+  .how b { color: #fff; font-weight: 600; }
+  .step { border: 1px solid #2a2d33; border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; background: #171a1e;
+          transition: border-color 0.3s; }
+  .step.ok { border-color: #3c6b4a; }
+  .step h2 { margin: 0 0 4px; font-size: 17px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+  .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px;
+       background: #2a2d33; color: #cfd0d4; flex: none; }
+  .step.ok .n { background: #3c8a54; color: #fff; }
+  .where { color: #9a9ca3; font-size: 13px; font-weight: 400; }
+  .step p { margin: 6px 0 12px; color: #b5b7bd; font-size: 14px; line-height: 1.7; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 8px; border: 1px solid #3a3e46;
+           background: transparent; color: #e9e9ea; cursor: pointer; }
+  button:hover { border-color: #8a8e96; }
+  button.primary { background: #e9e9ea; color: #121417; border-color: #e9e9ea; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  .state { font-size: 14px; color: #cfd0d4; }
+  .state.good { color: #7fd39a; }
+  .state.warn { color: #f0b360; }
+  .hint { font-size: 13px; color: #9a9ca3; margin-top: 8px; line-height: 1.7; }
+  .heart { display: inline-block; color: #e8a23a; margin-right: 6px; }
+  .heart.beat { animation: beat var(--period, 0.83s) infinite; }
+  @keyframes beat { 0% { transform: scale(1.35); } 25% { transform: scale(1); } 100% { transform: scale(1); } }
+  .go { margin-top: 20px; display: flex; align-items: center; gap: 14px; }
+  .go button { font-size: 16px; padding: 10px 28px; }
+  [hidden] { display: none !important; }
+  .big { font-size: 15px; color: #cfd0d4; line-height: 2; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+  .big b { font-size: 30px; font-weight: 300; color: #fff; margin: 0 4px; }
 </style>
 </head>
 <body>
 <div id="bg"></div>
 <div id="vignette"></div>
+<div id="feltCap" class="cap">あなたの時計</div>
 <div id="felt" class="num">0.000</div>
 <div id="real" class="num">0.000</div>
+<div id="realCap" class="cap">実際の時間</div>
+<div id="scale"><i style="top:0"></i><i style="top:50%"></i><i style="top:100%"></i></div>
+<div class="lab" style="top:10vh"><b>速い</b> +10%<br>あなたの時計は遅れる</div>
+<div class="lab" style="top:50vh"><b>本来の心拍</b></div>
+<div class="lab" style="top:90vh"><b>遅い</b> −10%<br>あなたの時計は進む</div>
+<div id="aim"></div>
 <div id="dot"></div>
+<div id="vibNow"></div>
+<div id="ready">クリックかスペースで始まります（60秒）</div>
 <div id="status"></div>
+
+<div id="setup" class="overlay">
+  <div class="panel">
+    <h1>時間知覚の揺らぎ</h1>
+    <p class="lead">胸に、あなたの心拍と同じテンポの振動（偽の心拍）が流れます。<br>
+      振動を速くすると「あなたの時計」はゆっくり進み、遅くすると速く進みます。<br>
+      胸に感じる鼓動と、時間の進み方とのつながりを体で確かめる作品です。</p>
+
+    <div class="how">
+      <b>やり方</b>
+      <ul>
+        <li>マウスを<b>上下</b>に動かすと、胸の振動のテンポが変わります（上＝速い、下＝遅い。最大 ±10%）</li>
+        <li>白い丸は<b>いまの振動の速さ</b>、白い輪は<b>マウスで選んでいる速さ</b>です。<br>
+            テンポは急に変わらないので、丸は輪をゆっくり追いかけます</li>
+        <li>大きい数字が<b>あなたの時計</b>、小さい数字が<b>実際の時間</b>です。60秒で終わります</li>
+      </ul>
+    </div>
+
+    <section class="step" id="stepVib">
+      <h2><span class="n">1</span>振動スピーカー <span class="where">Woojer・胸に着ける</span></h2>
+      <p>Windows の音の出力を「スピーカー（Woojer Strap Edge）」にして、左胸に着けます。</p>
+      <div class="row">
+        <button id="vibTest">振動を試す</button>
+        <span class="state" id="vibState">まだ確かめていません</span>
+      </div>
+      <div class="row" id="vibAsk" hidden style="margin-top:10px">
+        <span class="state">胸に「ドクン」と振動を感じましたか？</span>
+        <button id="vibYes">感じた</button>
+        <button id="vibNo">感じない</button>
+      </div>
+      <div class="hint" id="vibHint" hidden>
+        ・Windows の音の出力が Woojer になっているか（画面右下のスピーカーのマーク）<br>
+        ・Woojer の電源と Bluetooth の接続<br>
+        ・Woojer の強さ（sensation = min + 9 クリック、headphones = min + 5 クリック）
+      </div>
+    </section>
+
+    <section class="step" id="stepHr">
+      <h2><span class="n">2</span>心拍計 <span class="where">HW706・左腕に着ける</span></h2>
+      <p>HW706 の電源を入れ、左の前腕に肌にぴったり着けます。「接続する」を押し、出てきた一覧から HW706 を選びます。<br>
+         Windows の設定でのペアリングは要りません（このページから直接つなぎます）。</p>
+      <div class="row">
+        <button id="hrConnect">接続する</button>
+        <span class="state" id="hrState">まだつながっていません</span>
+      </div>
+      <div class="hint" id="hrHint" hidden></div>
+    </section>
+
+    <div class="go">
+      <button class="primary" id="startBtn" disabled>はじめる</button>
+      <span class="state" id="goNote">心拍計がつながると押せます</span>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <h1>おわり</h1>
+    <p class="big" id="endNums"></p>
+    <p class="lead" id="endNote"></p>
+    <div class="row">
+      <button class="primary" id="againBtn">もう一度</button>
+      <button id="backBtn">準備の画面へ</button>
+    </div>
+  </div>
+</div>
 <script type="module" src="clock.js"></script>
 </body>
 </html>

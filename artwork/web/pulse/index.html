@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>心拍ノブ（アイデア用）</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; min-height: 100%; background: #121417; }
+  body { color: #e9e9ea; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+         user-select: none; -webkit-user-select: none; }
+  main { width: min(920px, 94vw); margin: 0 auto; padding: 4vh 0 6vh; }
+  h1 { font-weight: 300; font-size: 26px; margin: 0 0 4px; letter-spacing: 0.02em; }
+  .lead { color: #9a9ca3; font-size: 14px; margin: 0 0 20px; line-height: 1.8; }
+
+  /* 機器 */
+  .bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+  .dev { flex: 1 1 280px; border: 1px solid #2a2d33; border-radius: 12px; padding: 12px 16px; background: #171a1e; }
+  .dev h2 { margin: 0 0 8px; font-size: 15px; font-weight: 500; }
+  .dev .where { color: #9a9ca3; font-size: 12px; font-weight: 400; margin-left: 6px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .state { font-size: 13px; color: #cfd0d4; }
+  .state.good { color: #7fd39a; }
+  .state.warn { color: #f0b360; }
+  .hint { font-size: 12px; color: #9a9ca3; margin-top: 6px; line-height: 1.7; }
+
+  button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid #3a3e46;
+           background: transparent; color: #e9e9ea; cursor: pointer; }
+  button:hover { border-color: #8a8e96; }
+  button.primary { background: #e9e9ea; color: #121417; border-color: #e9e9ea; }
+  button.on { background: #e8a23a; color: #121417; border-color: #e8a23a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+
+  /* 真ん中：心拍・ノブ・振動 */
+  .stage { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 2vw;
+           border: 1px solid #2a2d33; border-radius: 16px; background: #15181c; padding: 28px 20px 22px; }
+  .pulse { text-align: center; }
+  .pulse .cap { font-size: 13px; color: #9a9ca3; letter-spacing: 0.08em; }
+  .pulse .bpm { font-size: 44px; font-weight: 200; font-variant-numeric: tabular-nums; margin: 4px 0 0;
+                font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  .pulse .bpm small { font-size: 14px; color: #9a9ca3; margin-left: 4px; }
+  .orb { width: 92px; height: 92px; border-radius: 50%; margin: 14px auto 6px; opacity: 0.18;
+         transform: scale(0.82); transition: opacity 0.45s ease-out, transform 0.45s ease-out; }
+  .orb.hit { opacity: 1; transform: scale(1); transition: none; }
+  #orbHeart { background: radial-gradient(circle, #c9c9cf 0%, #6f727a 70%); }
+  #orbVib { background: radial-gradient(circle, #ffd08a 0%, #e8a23a 70%); }
+  .pulse .sub { font-size: 12px; color: #7d8087; line-height: 1.6; min-height: 2.4em; }
+
+  .knobWrap { display: grid; justify-items: center; gap: 12px; }
+  #knob { width: 250px; height: 250px; cursor: ns-resize; touch-action: none; outline: none; }
+  #knob:focus-visible .face { stroke: #e8a23a; }
+  .knobHelp { font-size: 12px; color: #7d8087; text-align: center; line-height: 1.6; }
+
+  .num { display: flex; align-items: center; gap: 6px; }
+  .num input { width: 92px; font: inherit; font-size: 22px; text-align: right; padding: 4px 8px; border-radius: 8px;
+               background: #0f1113; color: #fff; border: 1px solid #3a3e46; font-variant-numeric: tabular-nums; }
+  .num input:focus { outline: none; border-color: #e8a23a; }
+  .num span { font-size: 18px; color: #9a9ca3; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .steps button { padding: 5px 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #note { min-height: 1.4em; font-size: 13px; color: #f0b360; text-align: center; }
+
+  /* 下：再生と細かい設定 */
+  .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 18px; }
+  #playBtn { font-size: 16px; padding: 10px 26px; }
+  .opt { font-size: 13px; color: #cfd0d4; display: flex; align-items: center; gap: 8px; }
+  .opt input[type=range] { width: 140px; accent-color: #e8a23a; }
+  .opt input[type=checkbox] { accent-color: #e8a23a; width: 16px; height: 16px; }
+  .keys { margin-top: 18px; font-size: 12px; color: #7d8087; line-height: 1.9; }
+  kbd { background: #22252a; border: 1px solid #33363c; border-radius: 4px; padding: 0 5px; font-size: 11.5px; color: #cfd0d4; }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) { .stage { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>心拍ノブ <span style="font-size:15px;color:#9a9ca3">アイデア用</span></h1>
+  <p class="lead">あなたの心拍を測り、それと同じテンポ、または何%か速い・遅いテンポで、胸に振動（偽の心拍）を流します。<br>
+    ノブを回すか数字を打って、ずらし方を自由に変えられます。安全のため、ずらせるのは <b>±50%</b> までです。</p>
+
+  <div class="bar">
+    <section class="dev">
+      <h2>心拍計<span class="where">HW706・左腕</span></h2>
+      <div class="row">
+        <button id="hrConnect">接続する</button>
+        <span class="state" id="hrState">まだつながっていません</span>
+      </div>
+      <div class="hint" id="hrHint" hidden></div>
+    </section>
+    <section class="dev">
+      <h2>振動<span class="where">Woojer・左胸</span></h2>
+      <div class="state">Windows の音の出力を「スピーカー（Woojer Strap Edge）」にしておく。<br>下の「振動を流す」で始まります。</div>
+    </section>
+  </div>
+
+  <section class="stage">
+    <div class="pulse">
+      <div class="cap">あなたの心拍</div>
+      <div class="orb" id="orbHeart"></div>
+      <div class="bpm"><span id="hrBpm">--</span><small>BPM</small></div>
+      <div class="sub" id="hrSub">心拍計の値から作った目安の拍<br>（本当の拍の瞬間ではありません）</div>
+    </div>
+
+    <div class="knobWrap">
+      <svg id="knob" viewBox="-130 -130 260 260" tabindex="0" role="slider"
+           aria-label="振動のずらし方（%）" aria-valuemin="-50" aria-valuemax="50" aria-valuenow="0">
+        <g id="ticks"></g>
+        <path id="track" fill="none" stroke="#2a2d33" stroke-width="10" stroke-linecap="round"></path>
+        <path id="arc" fill="none" stroke="#e8a23a" stroke-width="10" stroke-linecap="round"></path>
+        <circle class="face" r="78" fill="#1c1f24" stroke="#33363c" stroke-width="2"></circle>
+        <line id="pointer" x1="0" y1="-48" x2="0" y2="-70" stroke="#fff" stroke-width="5" stroke-linecap="round"></line>
+        <text id="knobVal" y="10" text-anchor="middle" font-size="34" font-weight="300" fill="#fff"
+              style="font-variant-numeric: tabular-nums">±0%</text>
+        <text id="knobSub" y="34" text-anchor="middle" font-size="12" fill="#9a9ca3">心拍と同じ</text>
+      </svg>
+      <div class="num">
+        <input id="pctInput" type="number" min="-50" max="50" step="0.5" value="0" aria-label="ずらし方（%）">
+        <span>%</span>
+      </div>
+      <div class="steps">
+        <button data-add="-10">−10</button><button data-add="-5">−5</button><button data-add="-1">−1</button>
+        <button data-set="0">0（同じ）</button>
+        <button data-add="1">+1</button><button data-add="5">+5</button><button data-add="10">+10</button>
+      </div>
+      <div class="knobHelp">ノブを上下にドラッグ（Shift で細かく）・ホイールでも回せます<br>ダブルクリックで 0 に戻る</div>
+      <div id="note"></div>
+    </div>
+
+    <div class="pulse">
+      <div class="cap">胸の振動</div>
+      <div class="orb" id="orbVib"></div>
+      <div class="bpm"><span id="vibBpm">--</span><small>BPM</small></div>
+      <div class="sub" id="vibSub">止まっています</div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button class="primary" id="playBtn">振動を流す</button>
+    <label class="opt">振動の強さ <input type="range" id="gain" min="0" max="100" value="100"> <span id="gainVal">100%</span></label>
+    <label class="opt"><input type="checkbox" id="smooth"> ゆっくり変える（1秒に 2% まで）</label>
+    <label class="opt"><input type="checkbox" id="hold"> 基準の心拍を今の値で止める</label>
+  </div>
+
+  <div class="keys">
+    <kbd>Space</kbd> 振動を流す／止める　<kbd>↑</kbd><kbd>↓</kbd> ±1%（<kbd>Shift</kbd> で ±5%）　<kbd>0</kbd> 心拍と同じに戻す　<kbd>Esc</kbd> 止める<br>
+    振動のテンポは 30〜180 BPM の範囲で鳴ります（それを超える設定は端で止まります）。記録は保存しません。
+  </div>
+</main>
+<script type="module" src="pulse.js"></script>
+</body>
+</html>

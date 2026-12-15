@@ -17,6 +17,16 @@
   #status { position: fixed; left: 1.2em; bottom: 1em; font-size: 13px; opacity: 0; transition: opacity 1.2s;
             pointer-events: none; color: rgba(255,255,255,0.75); }
   #status.show { opacity: 1; transition: opacity 0.2s; }
+  #bpm { position: fixed; left: 1.4em; bottom: 1.2em; font-size: 15px; color: rgba(255,255,255,0.55); opacity: 0;
+         transition: opacity 1.5s; pointer-events: none; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+  #bpm.show { opacity: 1; }
+  #bpm b { font-size: 22px; font-weight: 300; color: rgba(255,255,255,0.8); }
+  .how { margin: 0 0 22px; padding: 14px 20px; border-radius: 12px; background: #171a1e; border: 1px solid #2a2d33;
+         font-size: 14px; line-height: 1.8; color: #cfd0d4; }
+  .how ol { margin: 6px 0 0; padding-left: 1.4em; }
+  .how b { color: #fff; font-weight: 600; }
+  .hrSum { font-size: 14px; color: #cfd0d4; margin: 0 0 6px; }
+  .hrSum b { font-size: 20px; font-weight: 400; color: #e0a03a; }
   #info { position: fixed; right: 1.2em; top: 1em; display: none; white-space: pre; font-size: 13px; line-height: 1.5;
           color: rgba(255,255,255,0.85); background: rgba(0,0,0,0.4); padding: 0.6em 0.9em; border-radius: 6px;
           font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -77,12 +87,23 @@
 <div id="prompt"></div>
 <div id="status"></div>
 <div id="info"></div>
+<div id="bpm"><span class="heart beat" id="bpmHeart">♥</span><b id="bpmNum"></b> BPM</div>
 
 <div id="setup" class="overlay">
   <div class="panel">
     <h1>時間の残響</h1>
-    <p class="lead">あなたの心拍のテンポで音楽が鳴ります。ときどき画面に図形がはっきり出るので、見えていた長さを覚えて、<br>
-      消えたら同じ長さだと思うだけ、スペースキーを押し続けてください。そのずれが、音楽の響きと図形になります。</p>
+    <p class="lead">あなたの心拍のテンポで音楽が鳴ります。その中で、実験と同じ「時間の長さを再現する」課題を6回行います（全部で3分ほど）。<br>
+      白丸は神経細胞の本体です。1回ごとに枝が1本伸び、あなたの心拍とずれが、枝の形と音楽の響きになります。</p>
+
+    <div class="how">
+      <b>やり方</b>
+      <ol>
+        <li>画面に図形が<b>はっきり</b>出ます。出ている<b>長さ</b>を覚えてください（数秒）</li>
+        <li>図形が消えて「同じ長さだけ、スペースを押し続ける」と出たら、<b>スペースキーを押し始めます</b></li>
+        <li>覚えた長さと同じだけ<b>押し続けて、離します</b>。数を数えずに、感覚で</li>
+      </ol>
+      合間は音楽だけが流れます。うっすら見える図形は覚えなくて大丈夫です。
+    </div>
 
     <section class="step" id="stepSound">
       <h2><span class="num">1</span>音 <span class="where">ヘッドホン・スピーカー</span></h2>
@@ -131,9 +152,10 @@
     <h1>あなたの時間の残響</h1>
     <p class="lead" id="endLead"></p>
     <canvas id="final"></canvas>
-    <p class="sub">回ごとの図形（再現したあと）と、あなたが再現した長さ</p>
+    <p class="sub">回ごとの図形（再現したあと）。本来の長さ → 再現した長さ、見えていた間の心拍 → 押していた間の心拍</p>
     <div class="shapes" id="shapes"></div>
-    <p class="sub">あなたの心拍（BPM）。帯は形が見えていた時間と、スペースを押していた時間</p>
+    <p class="sub">あなたの心拍の移り変わり。帯は形が見えていた時間（濃い）と、スペースを押していた時間（薄い）</p>
+    <p class="hrSum" id="hrSum"></p>
     <div class="chartBox">
       <canvas id="chart"></canvas>
       <div id="tip" hidden></div>
